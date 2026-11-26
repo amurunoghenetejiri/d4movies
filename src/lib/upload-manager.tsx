@@ -101,9 +101,16 @@ class ManagerStore {
       return;
     }
 
-    const url =
-      (import.meta.env.VITE_SUPABASE_URL as string).replace(/\/$/, "") +
-      `/storage/v1/object/${job.bucket}/${encodeURI(job.path)}`;
+    const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, "");
+    if (!base) {
+      this.patch(id, { status: "error", error: "Storage is not configured (missing VITE_SUPABASE_URL)." });
+      return;
+    }
+    if (!job.userId) {
+      this.patch(id, { status: "error", error: "Sign in to upload." });
+      return;
+    }
+    const url = base + `/storage/v1/object/${job.bucket}/${encodeURI(job.path)}`;
 
     const xhr = new XMLHttpRequest();
     this.xhrs.set(id, xhr);

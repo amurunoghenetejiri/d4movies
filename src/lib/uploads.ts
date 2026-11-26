@@ -13,7 +13,9 @@ export type BucketName =
 const LONG_EXPIRES = 60 * 60 * 24 * 365 * 10;
 
 export function safeFileName(name: string) {
-  return name.replace(/[^\w.\-]+/g, "_");
+  const base = (name || "file").toString();
+  const cleaned = base.replace(/[^\w.\-]+/g, "_").replace(/_+/g, "_");
+  return cleaned.slice(0, 180) || "file";
 }
 
 export async function getLongLivedUrl(bucket: BucketName, path: string): Promise<string> {

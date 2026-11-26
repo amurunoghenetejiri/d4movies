@@ -190,9 +190,39 @@ function BottomNav({ user, profile, initials }: { user: any; profile: any; initi
     { to: "/downloads", label: "Downloads", icon: Download },
   ] as const;
   const [left, middleLeft, middleRight, right] = [items[0], items[1], items[2], items[3]];
+  const [hidden, setHidden] = useState(false);
+  const lastY = useRef(0);
+  const idleT = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY || 0;
+      const delta = y - lastY.current;
+      lastY.current = y;
+      if (y < 24) {
+        setHidden(false);
+      } else if (delta > 6) {
+        setHidden(true);
+      } else if (delta < -6) {
+        setHidden(false);
+      }
+      if (idleT.current) window.clearTimeout(idleT.current);
+      idleT.current = window.setTimeout(() => setHidden(false), 900);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (idleT.current) window.clearTimeout(idleT.current);
+    };
+  }, []);
+
   return (
-    <nav className="fixed bottom-3 inset-x-3 z-40 md:bottom-4 md:inset-x-0 flex justify-center pointer-events-none">
-      <div className="relative glass-strong rounded-full px-2 py-1.5 shadow-2xl pointer-events-auto w-full max-w-md md:max-w-lg">
+    <nav
+      className={`fixed bottom-3 inset-x-3 z-40 md:bottom-4 md:inset-x-0 flex justify-center pointer-events-none transition-all duration-300 ease-out ${
+        hidden ? "opacity-0 translate-y-6 pointer-events-none" : "opacity-100 translate-y-0"
+      }`}
+    >
+      <div className={`relative glass-strong rounded-full px-2 py-1.5 shadow-2xl w-full max-w-md md:max-w-lg ${hidden ? "pointer-events-none" : "pointer-events-auto"}`}>
         <div className="grid grid-cols-5 items-end">
           <BottomItem {...left} />
           <BottomItem {...middleLeft} />

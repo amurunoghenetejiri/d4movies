@@ -4,7 +4,7 @@ import { tmdbPoster, type TmdbItem } from "@/lib/tmdb";
 import { useUploadedByTmdb } from "@/lib/movies";
 
 export function TmdbCard({ item, size = "md" }: { item: TmdbItem; size?: "sm" | "md" | "lg" }) {
-  const width = size === "lg" ? "w-44 md:w-80" : size === "sm" ? "w-24 md:w-44" : "w-28 md:w-64";
+  const width = size === "lg" ? "w-36 md:w-64" : size === "sm" ? "w-[5.5rem] md:w-36" : "w-24 md:w-48";
   const title = (item as any).title ?? (item as any).name ?? "Untitled";
   const date = item.release_date ?? item.first_air_date ?? "";
   const year = date ? new Date(date).getFullYear() : "";
@@ -19,7 +19,7 @@ export function TmdbCard({ item, size = "md" }: { item: TmdbItem; size?: "sm" | 
 
   return (
     <Link {...linkProps} className={`group relative shrink-0 ${width} hover-lift block`}>
-      <div className="relative aspect-[2/3] overflow-hidden rounded-2xl border border-border/60 bg-muted">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
         <img
           src={tmdbPoster(item.poster_path)}
           alt={title}
