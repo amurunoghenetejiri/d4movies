@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { AppShell } from "@/components/layout/AppShell";
@@ -6,6 +6,7 @@ import { MovieGrid } from "@/components/movies/MovieGrid";
 import { TmdbCard } from "@/components/movies/TmdbCard";
 import { useAllMovies, useUploadedByTmdb } from "@/lib/movies";
 import { useTmdbSearch, TMDB_ENABLED, type TmdbItem } from "@/lib/tmdb";
+import { useOmdbSearch, omdbPoster } from "@/lib/omdb";
 import { Input } from "@/components/ui/input";
 import { Search as SearchIcon, X, Loader2 } from "lucide-react";
 
@@ -39,6 +40,7 @@ function SearchPage() {
   }, [query]);
 
   const tmdb = useTmdbSearch(debounced);
+  const omdbQ = useOmdbSearch(debounced);
 
   // Uploaded library results (fast, in-memory)
   const libResults = useMemo(() => {
@@ -131,6 +133,26 @@ function SearchPage() {
       )}
 
       <div className="h-16" />
+    
+      {hasQuery && (omdbQ.data?.length ?? 0) > 0 && (
+        <div className="mx-auto max-w-7xl px-4 md:px-6 mt-8 mb-10">
+          <h2 className="text-base md:text-lg font-bold mb-3">
+            More results <span className="text-muted-foreground text-xs md:text-sm font-normal">· OMDb · {omdbQ.data!.length}</span>
+          </h2>
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+            {omdbQ.data!.map((item) => (
+              <Link key={item.imdbID} to="/omdb/$id" params={{ id: item.imdbID }} className="group block">
+                <div className="aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
+                  <img src={omdbPoster(item.Poster)} alt={item.Title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                </div>
+                <p className="mt-1 text-xs font-medium line-clamp-2">{item.Title}</p>
+                <p className="text-[10px] text-muted-foreground">{item.Year}</p>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
     </AppShell>
   );
 }
