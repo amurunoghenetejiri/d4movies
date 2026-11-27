@@ -199,15 +199,17 @@ function BottomNav({ user, profile, initials }: { user: any; profile: any; initi
       const y = window.scrollY || 0;
       const delta = y - lastY.current;
       lastY.current = y;
-      if (y < 24) {
+      // Only hide after a clear downward swipe; small movements stay visible
+      if (y < 40) {
         setHidden(false);
-      } else if (delta > 6) {
+      } else if (delta > 14) {
         setHidden(true);
-      } else if (delta < -6) {
+      } else if (delta < -10) {
         setHidden(false);
       }
       if (idleT.current) window.clearTimeout(idleT.current);
-      idleT.current = window.setTimeout(() => setHidden(false), 900);
+      // Reappear smoothly after scrolling stops
+      idleT.current = window.setTimeout(() => setHidden(false), 1200);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
@@ -218,8 +220,8 @@ function BottomNav({ user, profile, initials }: { user: any; profile: any; initi
 
   return (
     <nav
-      className={`fixed bottom-3 inset-x-3 z-40 md:bottom-4 md:inset-x-0 flex justify-center pointer-events-none transition-all duration-300 ease-out ${
-        hidden ? "opacity-0 translate-y-6 pointer-events-none" : "opacity-100 translate-y-0"
+      className={`fixed bottom-3 inset-x-3 z-40 md:bottom-4 md:inset-x-0 flex justify-center pointer-events-none transition-[opacity,transform] duration-500 ease-in-out will-change-transform ${
+        hidden ? "opacity-0 translate-y-8 pointer-events-none" : "opacity-100 translate-y-0"
       }`}
     >
       <div className={`relative glass-strong rounded-full px-2 py-1.5 shadow-2xl w-full max-w-md md:max-w-lg ${hidden ? "pointer-events-none" : "pointer-events-auto"}`}>
