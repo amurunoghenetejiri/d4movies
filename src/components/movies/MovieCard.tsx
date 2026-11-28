@@ -14,7 +14,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 
 export function MovieCard({ m, size = "md" }: { m: Movie; size?: "sm" | "md" | "lg" }) {
-  const width = size === "lg" ? "w-40 md:w-64" : size === "sm" ? "w-24 md:w-44" : "w-28 md:w-52";
+  const width = size === "lg" ? "w-40 md:w-64" : size === "sm" ? "w-24 md:w-44" : "w-full max-w-[13rem] md:max-w-[14rem]";
   const { user } = useAuth();
   const inWatch = useIsInWatchlist(m.dbId);
   const inFav = useIsFavorite(m.dbId);

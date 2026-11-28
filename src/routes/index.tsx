@@ -14,7 +14,8 @@ import {
   useTmdbTvPopular, useTmdbUpcoming, useTmdbByGenre,
   useTmdbInfiniteDiscover,
   type TmdbItem,
-} from "@/lib/tmdb";
+} from "@/lib/tmdb"
+import { ARCHIVE_MOVIES } from "@/lib/archive-movies";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -131,6 +132,34 @@ function Home() {
         <TmdbRow title="Romance" items={romance.data} loading={romance.isLoading} />
         <TmdbRow title="Animation" items={animation.data} loading={animation.isLoading} />
 
+        
+        {/* Free public-domain classics — playable in-app */}
+        <section className="px-4 md:px-6 mt-8">
+          <div className="mb-3">
+            <h2 className="text-lg md:text-2xl font-bold">Free to watch</h2>
+            <p className="text-xs md:text-sm text-muted-foreground">Public-domain classics — tap to play & download in the D4MOVIES player.</p>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar">
+            {ARCHIVE_MOVIES.map((m) => (
+              <Link
+                key={m.id}
+                to="/watch/archive/$id"
+                params={{ id: m.id }}
+                className="group relative shrink-0 w-28 md:w-52 hover-lift block"
+              >
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
+                  <img src={m.poster} alt={m.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+                  <div className="absolute bottom-0 inset-x-0 p-2">
+                    <h3 className="text-xs md:text-sm font-semibold line-clamp-2">{m.title}</h3>
+                    <p className="text-[10px] text-muted-foreground">{m.year}</p>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
         {/* Endless feed */}
         {TMDB_ENABLED && (
           <InfiniteFeed items={infiniteItems} loading={infinite.isFetching} />
@@ -161,9 +190,9 @@ function InfiniteFeed({ items, loading }: { items: TmdbItem[]; loading: boolean 
         <h2 className="text-lg md:text-2xl font-bold">Endless Discovery</h2>
         <p className="text-xs md:text-sm text-muted-foreground">Keep scrolling — there's always more.</p>
       </div>
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
         {filtered.map((it) => (
-          <TmdbCard key={it.id} item={it} size="sm" />
+          <TmdbCard key={it.id} item={it} size="md" />
         ))}
         {loading && Array.from({ length: 12 }).map((_, i) => (
           <div key={`sk-${i}`} className="aspect-[2/3] rounded-2xl bg-white/5 animate-pulse" />

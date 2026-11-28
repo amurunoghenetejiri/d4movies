@@ -73,7 +73,7 @@ function MoviesPage() {
 
   return (
     <AppShell>
-      <PageHeader kicker="Library" title="All Movies" subtitle="Every uploaded title on D4MOVIES — plus curated trailers." />
+      <PageHeader compact kicker="Library" title="All Movies" subtitle="Every uploaded title on D4MOVIES — plus curated trailers." />
 
       <div className="mx-auto max-w-7xl px-4 md:px-6">
         <div className="glass-strong rounded-full flex items-center gap-2 px-4 py-2 max-w-xl mx-auto">
@@ -93,9 +93,9 @@ function MoviesPage() {
             <h2 className="text-lg md:text-xl font-semibold">Available now on D4MOVIES</h2>
             <span className="text-xs text-muted-foreground">{filteredUploaded.length}</span>
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
             {filteredUploaded.map((m) => (
-              <div key={m.id} className="flex justify-center"><MovieCard m={m} size="sm" /></div>
+              <div key={m.id} className="flex justify-center"><MovieCard m={m} size="md" /></div>
             ))}
           </div>
         </section>
@@ -109,7 +109,7 @@ function MoviesPage() {
           {tmdbItems.length === 0 && !tmdb.isLoading && filteredUploaded.length === 0 && (
             <p className="text-center text-muted-foreground py-8">No matches. Try a different search.</p>
           )}
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
             {tmdbItems.map((it) => (
               <div key={it.id} className="flex justify-center"><TmdbCard item={it as any} /></div>
             ))}

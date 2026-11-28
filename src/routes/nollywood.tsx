@@ -18,7 +18,7 @@ function NollywoodPage() {
 
   return (
     <AppShell>
-      <PageHeader kicker="Naija" title="Nollywood" subtitle="Nigerian cinema — local catalog plus OMDb titles. Tap a poster to watch when a full movie is available." />
+      <PageHeader kicker="Naija" title="Nollywood" subtitle="Nigerian cinema — local catalog and more titles. " />
       {local.length > 0 && (
         <div className="mx-auto max-w-7xl px-4 md:px-6 mt-6">
           <h2 className="text-sm font-bold mb-3 text-muted-foreground uppercase tracking-wide">On D4 Movies</h2>
@@ -31,7 +31,7 @@ function NollywoodPage() {
       )}
       <div className="mx-auto max-w-7xl px-4 md:px-6 mt-8 mb-16">
         <h2 className="text-sm font-bold mb-3 text-muted-foreground uppercase tracking-wide">
-          From OMDb {omdb.isLoading ? "· loading…" : omdb.data?.length ? `· ${omdb.data.length}` : ""}
+          Discover more {omdb.isLoading ? "· loading…" : omdb.data?.length ? `· ${omdb.data.length}` : ""}
         </h2>
         {omdb.isError && (
           <p className="text-sm text-destructive">Could not load OMDb catalog. Check VITE_OMDB_API_KEY.</p>
