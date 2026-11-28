@@ -9,7 +9,7 @@ import { useTmdbSearch, TMDB_ENABLED, type TmdbItem } from "@/lib/tmdb";
 import { useOmdbSearch, omdbPoster } from "@/lib/omdb";
 import { Input } from "@/components/ui/input";
 import { Search as SearchIcon, X, Loader2, Play } from "lucide-react";
-import { ARCHIVE_MOVIES } from "@/lib/archive-movies";
+import { ARCHIVE_MOVIES, searchArchiveMovies } from "@/lib/archive-movies";
 
 const searchSchema = z.object({ q: z.string().optional().catch("") });
 
@@ -58,16 +58,7 @@ function SearchPage() {
   }, [all, debounced]);
 
   // Free full movies (archive.org) — always open in-app player, not trailer
-  const archiveResults = useMemo(() => {
-    const t = debounced.toLowerCase();
-    if (!t) return [];
-    return ARCHIVE_MOVIES.filter(
-      (m) =>
-        m.title.toLowerCase().includes(t) ||
-        m.description.toLowerCase().includes(t) ||
-        String(m.year).includes(t),
-    );
-  }, [debounced]);
+  const archiveResults = useMemo(() => searchArchiveMovies(debounced), [debounced]);
 
   // TMDb results — deduped by id, exclude those we already have uploaded
   const tmdbResults = useMemo(() => {
@@ -127,7 +118,7 @@ function SearchPage() {
             {archiveResults.map((m) => (
               <Link
                 key={m.id}
-                to="/watch/archive/$id"
+                to="/movie/archive/$id"
                 params={{ id: m.id }}
                 className="group relative block hover-lift"
               >

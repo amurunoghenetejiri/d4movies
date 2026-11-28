@@ -143,7 +143,7 @@ function Home() {
             {ARCHIVE_MOVIES.map((m) => (
               <Link
                 key={m.id}
-                to="/watch/archive/$id"
+                to="/movie/archive/$id"
                 params={{ id: m.id }}
                 className="group relative shrink-0 w-24 md:w-44 hover-lift block"
               >

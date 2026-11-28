@@ -121,7 +121,7 @@ function MoviesPage() {
             {filteredArchive.map((m) => (
               <Link
                 key={m.id}
-                to="/watch/archive/$id"
+                to="/movie/archive/$id"
                 params={{ id: m.id }}
                 className="group relative block hover-lift"
               >
