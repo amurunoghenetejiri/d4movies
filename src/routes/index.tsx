@@ -145,7 +145,7 @@ function Home() {
                 key={m.id}
                 to="/watch/archive/$id"
                 params={{ id: m.id }}
-                className="group relative shrink-0 w-28 md:w-52 hover-lift block"
+                className="group relative shrink-0 w-24 md:w-44 hover-lift block"
               >
                 <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
                   <img src={m.poster} alt={m.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
@@ -190,9 +190,9 @@ function InfiniteFeed({ items, loading }: { items: TmdbItem[]; loading: boolean 
         <h2 className="text-lg md:text-2xl font-bold">Endless Discovery</h2>
         <p className="text-xs md:text-sm text-muted-foreground">Keep scrolling — there's always more.</p>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
+      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
         {filtered.map((it) => (
-          <TmdbCard key={it.id} item={it} size="md" />
+          <TmdbCard key={it.id} item={it} size="sm" />
         ))}
         {loading && Array.from({ length: 12 }).map((_, i) => (
           <div key={`sk-${i}`} className="aspect-[2/3] rounded-2xl bg-white/5 animate-pulse" />

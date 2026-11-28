@@ -4,7 +4,7 @@ import { tmdbPoster, type TmdbItem } from "@/lib/tmdb";
 import { useUploadedByTmdb } from "@/lib/movies";
 
 export function TmdbCard({ item, size = "md" }: { item: TmdbItem; size?: "sm" | "md" | "lg" }) {
-  const width = size === "lg" ? "w-40 md:w-64" : size === "sm" ? "w-24 md:w-44" : "w-full max-w-[13rem] md:max-w-[14rem]";
+  const width = size === "lg" ? "w-36 md:w-64" : size === "sm" ? "w-[5.5rem] md:w-36" : "w-24 md:w-48";
   const title = (item as any).title ?? (item as any).name ?? "Untitled";
   const date = item.release_date ?? item.first_air_date ?? "";
   const year = date ? new Date(date).getFullYear() : "";

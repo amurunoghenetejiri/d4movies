@@ -37,10 +37,10 @@ function AnimePage() {
           <h2 className="text-sm font-bold mb-3 text-muted-foreground uppercase tracking-wide">
             On D4MOVIES · {local.length}
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
             {local.map((m) => (
               <div key={m.dbId} className="flex justify-center">
-                <MovieCard m={m} size="md" />
+                <MovieCard m={m} size="sm" />
               </div>
             ))}
           </div>
@@ -52,7 +52,7 @@ function AnimePage() {
           <h2 className="text-sm font-bold mb-3 text-muted-foreground uppercase tracking-wide">
             Discover more · {tmdbItems.length || (tmdb.isLoading ? "…" : 0)}
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
             {tmdbItems.map((it) => (
               <div key={it.id} className="flex justify-center">
                 <TmdbCard item={it} size="md" />

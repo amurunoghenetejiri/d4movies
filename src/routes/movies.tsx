@@ -6,7 +6,8 @@ import { MovieCard } from "@/components/movies/MovieCard";
 import { TmdbCard } from "@/components/movies/TmdbCard";
 import { useAllMovies, useUploadedByTmdb } from "@/lib/movies";
 import { useTmdbInfiniteDiscover, TMDB_ENABLED } from "@/lib/tmdb";
-import { Search } from "lucide-react";
+import { Search, Play } from "lucide-react";
+import { ARCHIVE_MOVIES } from "@/lib/archive-movies";
 
 export const Route = createFileRoute("/movies")({
   head: () => ({
@@ -42,6 +43,14 @@ function MoviesPage() {
         .some((s) => (s as string).toLowerCase().includes(debounced)),
     );
   }, [uploaded, debounced]);
+
+  const filteredArchive = useMemo(() => {
+    if (!debounced) return ARCHIVE_MOVIES;
+    const q = debounced.toLowerCase();
+    return ARCHIVE_MOVIES.filter(
+      (m) => m.title.toLowerCase().includes(q) || m.description.toLowerCase().includes(q),
+    );
+  }, [debounced]);
 
   const tmdbItems = useMemo(() => {
     const pages = tmdb.data?.pages ?? [];
@@ -93,9 +102,46 @@ function MoviesPage() {
             <h2 className="text-lg md:text-xl font-semibold">Available now on D4MOVIES</h2>
             <span className="text-xs text-muted-foreground">{filteredUploaded.length}</span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
             {filteredUploaded.map((m) => (
-              <div key={m.id} className="flex justify-center"><MovieCard m={m} size="md" /></div>
+              <div key={m.id} className="flex justify-center"><MovieCard m={m} size="sm" /></div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      
+      {filteredArchive.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 md:px-6 mt-8">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg md:text-xl font-semibold">Full movies · free to play</h2>
+            <span className="text-xs text-muted-foreground">{filteredArchive.length}</span>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
+            {filteredArchive.map((m) => (
+              <Link
+                key={m.id}
+                to="/watch/archive/$id"
+                params={{ id: m.id }}
+                className="group relative block hover-lift"
+              >
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
+                  <img src={m.poster} alt={m.title} loading="lazy" className="h-full w-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+                  <div className="absolute top-2 left-2">
+                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500 text-black">Play movie</span>
+                  </div>
+                  <div className="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100">
+                    <div className="grid place-items-center size-12 rounded-full bg-primary/90 text-primary-foreground">
+                      <Play className="size-5 fill-current" />
+                    </div>
+                  </div>
+                  <div className="absolute bottom-0 inset-x-0 p-2">
+                    <h3 className="text-[11px] md:text-sm font-semibold line-clamp-2">{m.title}</h3>
+                    <p className="text-[10px] text-muted-foreground">{m.year}</p>
+                  </div>
+                </div>
+              </Link>
             ))}
           </div>
         </section>
@@ -109,7 +155,7 @@ function MoviesPage() {
           {tmdbItems.length === 0 && !tmdb.isLoading && filteredUploaded.length === 0 && (
             <p className="text-center text-muted-foreground py-8">No matches. Try a different search.</p>
           )}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
             {tmdbItems.map((it) => (
               <div key={it.id} className="flex justify-center"><TmdbCard item={it as any} /></div>
             ))}
