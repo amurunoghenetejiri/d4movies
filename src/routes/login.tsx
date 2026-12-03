@@ -31,10 +31,19 @@ function Login() {
     e.preventDefault();
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) { toast.error(error.message); return; }
+      if (data.session) {
+        // Force persist so the session cannot vanish on the next tick
+        await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+      }
       toast.success("Welcome back!");
-      nav({ to: "/" });
+      // Full navigation so AuthProvider re-reads storage
+      window.location.assign("/");
+      return;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to sign in right now.");
     } finally {
@@ -45,14 +54,14 @@ function Login() {
   const google = async () => {
     setLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/auth/callback`;
+      // Prefer production site URL so Google never returns to Lovable preview by accident
+      const site =
+        (import.meta.env.VITE_SITE_URL as string | undefined)?.replace(/\/$/, "") ||
+        window.location.origin;
+      const redirectTo = `${site}/auth/callback`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: {
-          redirectTo,
-          // Stay on this app after Google; Supabase handles the provider callback
-          skipBrowserRedirect: false,
-        },
+        options: { redirectTo },
       });
       if (error) toast.error(error.message ?? "Google sign-in failed");
       // On success the browser redirects to Google, then back to /auth/callback

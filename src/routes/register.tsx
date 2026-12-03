@@ -59,14 +59,13 @@ function Register() {
   const google = async () => {
     setLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/auth/callback`;
+      const site =
+        (import.meta.env.VITE_SITE_URL as string | undefined)?.replace(/\/$/, "") ||
+        window.location.origin;
+      const redirectTo = `${site}/auth/callback`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: {
-          redirectTo,
-          // Stay on this app after Google; Supabase handles the provider callback
-          skipBrowserRedirect: false,
-        },
+        options: { redirectTo },
       });
       if (error) toast.error(error.message ?? "Google sign-up failed");
     } catch (error) {
