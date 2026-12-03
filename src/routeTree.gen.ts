@@ -26,6 +26,7 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as NollywoodRouteImport } from './routes/nollywood'
 import { Route as MoviesRouteImport } from './routes/movies'
+import { Route as ModeratorRouteImport } from './routes/moderator'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LatestRouteImport } from './routes/latest'
 import { Route as KoreanDramaRouteImport } from './routes/korean-drama'
@@ -49,8 +50,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as WatchIdRouteImport } from './routes/watch.$id'
 import { Route as TrailerIdRouteImport } from './routes/trailer.$id'
 import { Route as TmdbIdRouteImport } from './routes/tmdb.$id'
+import { Route as OmdbIdRouteImport } from './routes/omdb.$id'
 import { Route as MovieIdRouteImport } from './routes/movie.$id'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
+import { Route as WatchArchiveIdRouteImport } from './routes/watch.archive.$id'
+import { Route as MovieArchiveIdRouteImport } from './routes/movie.archive.$id'
 
 const WatchlistRoute = WatchlistRouteImport.update({
   id: '/watchlist',
@@ -135,6 +139,11 @@ const NollywoodRoute = NollywoodRouteImport.update({
 const MoviesRoute = MoviesRouteImport.update({
   id: '/movies',
   path: '/movies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModeratorRoute = ModeratorRouteImport.update({
+  id: '/moderator',
+  path: '/moderator',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -252,6 +261,11 @@ const TmdbIdRoute = TmdbIdRouteImport.update({
   path: '/tmdb/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OmdbIdRoute = OmdbIdRouteImport.update({
+  id: '/omdb/$id',
+  path: '/omdb/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MovieIdRoute = MovieIdRouteImport.update({
   id: '/movie/$id',
   path: '/movie/$id',
@@ -260,6 +274,16 @@ const MovieIdRoute = MovieIdRouteImport.update({
 const ApiYoutubeRoute = ApiYoutubeRouteImport.update({
   id: '/api/youtube',
   path: '/api/youtube',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WatchArchiveIdRoute = WatchArchiveIdRouteImport.update({
+  id: '/watch/archive/$id',
+  path: '/watch/archive/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MovieArchiveIdRoute = MovieArchiveIdRouteImport.update({
+  id: '/movie/archive/$id',
+  path: '/movie/archive/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -284,6 +308,7 @@ export interface FileRoutesByFullPath {
   '/korean-drama': typeof KoreanDramaRoute
   '/latest': typeof LatestRoute
   '/login': typeof LoginRoute
+  '/moderator': typeof ModeratorRoute
   '/movies': typeof MoviesRoute
   '/nollywood': typeof NollywoodRoute
   '/privacy': typeof PrivacyRoute
@@ -303,9 +328,12 @@ export interface FileRoutesByFullPath {
   '/watchlist': typeof WatchlistRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/movie/$id': typeof MovieIdRoute
+  '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/movie/archive/$id': typeof MovieArchiveIdRoute
+  '/watch/archive/$id': typeof WatchArchiveIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -328,6 +356,7 @@ export interface FileRoutesByTo {
   '/korean-drama': typeof KoreanDramaRoute
   '/latest': typeof LatestRoute
   '/login': typeof LoginRoute
+  '/moderator': typeof ModeratorRoute
   '/movies': typeof MoviesRoute
   '/nollywood': typeof NollywoodRoute
   '/privacy': typeof PrivacyRoute
@@ -347,9 +376,12 @@ export interface FileRoutesByTo {
   '/watchlist': typeof WatchlistRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/movie/$id': typeof MovieIdRoute
+  '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/movie/archive/$id': typeof MovieArchiveIdRoute
+  '/watch/archive/$id': typeof WatchArchiveIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -373,6 +405,7 @@ export interface FileRoutesById {
   '/korean-drama': typeof KoreanDramaRoute
   '/latest': typeof LatestRoute
   '/login': typeof LoginRoute
+  '/moderator': typeof ModeratorRoute
   '/movies': typeof MoviesRoute
   '/nollywood': typeof NollywoodRoute
   '/privacy': typeof PrivacyRoute
@@ -392,9 +425,12 @@ export interface FileRoutesById {
   '/watchlist': typeof WatchlistRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/movie/$id': typeof MovieIdRoute
+  '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/movie/archive/$id': typeof MovieArchiveIdRoute
+  '/watch/archive/$id': typeof WatchArchiveIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -419,6 +455,7 @@ export interface FileRouteTypes {
     | '/korean-drama'
     | '/latest'
     | '/login'
+    | '/moderator'
     | '/movies'
     | '/nollywood'
     | '/privacy'
@@ -438,9 +475,12 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/api/youtube'
     | '/movie/$id'
+    | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/movie/archive/$id'
+    | '/watch/archive/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -463,6 +503,7 @@ export interface FileRouteTypes {
     | '/korean-drama'
     | '/latest'
     | '/login'
+    | '/moderator'
     | '/movies'
     | '/nollywood'
     | '/privacy'
@@ -482,9 +523,12 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/api/youtube'
     | '/movie/$id'
+    | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/movie/archive/$id'
+    | '/watch/archive/$id'
   id:
     | '__root__'
     | '/'
@@ -507,6 +551,7 @@ export interface FileRouteTypes {
     | '/korean-drama'
     | '/latest'
     | '/login'
+    | '/moderator'
     | '/movies'
     | '/nollywood'
     | '/privacy'
@@ -526,9 +571,12 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/api/youtube'
     | '/movie/$id'
+    | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/movie/archive/$id'
+    | '/watch/archive/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -552,6 +600,7 @@ export interface RootRouteChildren {
   KoreanDramaRoute: typeof KoreanDramaRoute
   LatestRoute: typeof LatestRoute
   LoginRoute: typeof LoginRoute
+  ModeratorRoute: typeof ModeratorRoute
   MoviesRoute: typeof MoviesRoute
   NollywoodRoute: typeof NollywoodRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -571,9 +620,12 @@ export interface RootRouteChildren {
   WatchlistRoute: typeof WatchlistRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
   MovieIdRoute: typeof MovieIdRoute
+  OmdbIdRoute: typeof OmdbIdRoute
   TmdbIdRoute: typeof TmdbIdRoute
   TrailerIdRoute: typeof TrailerIdRoute
   WatchIdRoute: typeof WatchIdRoute
+  MovieArchiveIdRoute: typeof MovieArchiveIdRoute
+  WatchArchiveIdRoute: typeof WatchArchiveIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -695,6 +747,13 @@ declare module '@tanstack/react-router' {
       path: '/movies'
       fullPath: '/movies'
       preLoaderRoute: typeof MoviesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/moderator': {
+      id: '/moderator'
+      path: '/moderator'
+      fullPath: '/moderator'
+      preLoaderRoute: typeof ModeratorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -858,6 +917,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TmdbIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/omdb/$id': {
+      id: '/omdb/$id'
+      path: '/omdb/$id'
+      fullPath: '/omdb/$id'
+      preLoaderRoute: typeof OmdbIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/movie/$id': {
       id: '/movie/$id'
       path: '/movie/$id'
@@ -870,6 +936,20 @@ declare module '@tanstack/react-router' {
       path: '/api/youtube'
       fullPath: '/api/youtube'
       preLoaderRoute: typeof ApiYoutubeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/watch/archive/$id': {
+      id: '/watch/archive/$id'
+      path: '/watch/archive/$id'
+      fullPath: '/watch/archive/$id'
+      preLoaderRoute: typeof WatchArchiveIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/movie/archive/$id': {
+      id: '/movie/archive/$id'
+      path: '/movie/archive/$id'
+      fullPath: '/movie/archive/$id'
+      preLoaderRoute: typeof MovieArchiveIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -896,6 +976,7 @@ const rootRouteChildren: RootRouteChildren = {
   KoreanDramaRoute: KoreanDramaRoute,
   LatestRoute: LatestRoute,
   LoginRoute: LoginRoute,
+  ModeratorRoute: ModeratorRoute,
   MoviesRoute: MoviesRoute,
   NollywoodRoute: NollywoodRoute,
   PrivacyRoute: PrivacyRoute,
@@ -915,10 +996,23 @@ const rootRouteChildren: RootRouteChildren = {
   WatchlistRoute: WatchlistRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
   MovieIdRoute: MovieIdRoute,
+  OmdbIdRoute: OmdbIdRoute,
   TmdbIdRoute: TmdbIdRoute,
   TrailerIdRoute: TrailerIdRoute,
   WatchIdRoute: WatchIdRoute,
+  MovieArchiveIdRoute: MovieArchiveIdRoute,
+  WatchArchiveIdRoute: WatchArchiveIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
