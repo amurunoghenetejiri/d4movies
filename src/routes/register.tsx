@@ -64,7 +64,8 @@ function Register() {
         provider: "google",
         options: {
           redirectTo,
-          queryParams: { access_type: "offline", prompt: "consent" },
+          // Stay on this app after Google; Supabase handles the provider callback
+          skipBrowserRedirect: false,
         },
       });
       if (error) toast.error(error.message ?? "Google sign-up failed");
