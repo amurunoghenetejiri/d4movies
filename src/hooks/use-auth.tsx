@@ -55,24 +55,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    // Set up listener first, then fetch existing session
+    let mounted = true;
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (!mounted) return;
+      // Keep prior session on transient TOKEN_REFRESHED glitches if s is null unexpectedly
+      if (event === "SIGNED_OUT") {
+        setSession(null);
+        setProfile(null);
+        setRoles([]);
+        return;
+      }
       setSession(s);
       if (s?.user) {
         setTimeout(() => void loadUserData(s.user.id), 0);
-      } else {
+      } else if (event === "INITIAL_SESSION") {
         setProfile(null);
         setRoles([]);
       }
     });
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return;
+      if (error) console.warn("[auth] getSession", error.message);
+      setSession(data.session ?? null);
       if (data.session?.user) void loadUserData(data.session.user.id);
       setLoading(false);
     });
 
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const refreshProfile = async () => {

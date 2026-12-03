@@ -44,15 +44,31 @@ function createSupabaseClient() {
     throw new Error(message);
   }
 
+  // Lovable preview uses brokered storage; production/Vercel must use localStorage
+  // or sessions vanish after a few seconds when the editor broker is absent.
+  const inLovablePreview =
+    typeof window !== "undefined" &&
+    window.parent !== window &&
+    /lovable/i.test(document.referrer + window.location.hostname);
+
+  const storage =
+    inLovablePreview
+      ? brokeredPreviewStorage()
+      : typeof window !== "undefined"
+        ? window.localStorage
+        : undefined;
+
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     global: {
       fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
     },
     auth: {
-      storage: brokeredPreviewStorage(),
+      storage,
       persistSession: true,
       autoRefreshToken: true,
-    }
+      detectSessionInUrl: true,
+      flowType: "pkce",
+    },
   });
 }
 

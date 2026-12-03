@@ -7,7 +7,8 @@ export type BucketName =
   | "backdrops"
   | "subtitles"
   | "thumbnails"
-  | "profile-images";
+  | "profile-images"
+  | "oracle";
 
 // 10-year signed URL (max is effectively unbounded, we use a long window)
 const LONG_EXPIRES = 60 * 60 * 24 * 365 * 10;
@@ -47,10 +48,62 @@ export async function uploadFileWithProgress(opts: {
   const { bucket, userId, file, kind, movieId = null, onProgress, signal } = opts;
   const path = `${userId}/${kind}/${Date.now()}-${safeFileName(file.name)}`;
 
-  // Use resumable upload for large videos, direct upload for small assets.
   const { data: sess } = await supabase.auth.getSession();
   const token = sess.session?.access_token;
   if (!token) throw new Error("You need to be signed in to upload.");
+
+  // Prefer Oracle Cloud for video files when configured
+  const oracleUrl = (import.meta.env.VITE_ORACLE_UPLOAD_URL as string | undefined)?.replace(/\/$/, "");
+  const oraclePublic = (import.meta.env.VITE_ORACLE_PUBLIC_BASE as string | undefined)?.replace(/\/$/, "");
+  if (oracleUrl && (kind === "video" || file.type.startsWith("video/"))) {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("userId", userId);
+    form.append("kind", kind);
+    form.append("path", path);
+
+    const oraclePath = await new Promise<string>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", oracleUrl, true);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error(xhr.responseText || `Oracle upload failed (HTTP ${xhr.status})`));
+          return;
+        }
+        try {
+          const json = JSON.parse(xhr.responseText || "{}") as { path?: string; url?: string };
+          resolve(json.path || path);
+        } catch {
+          resolve(path);
+        }
+      };
+      xhr.onerror = () => reject(new Error("Network error uploading to Oracle Cloud"));
+      xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+      if (signal) signal.addEventListener("abort", () => xhr.abort(), { once: true });
+      xhr.send(form);
+    });
+
+    const publicUrl = oraclePublic
+      ? `${oraclePublic}/${oraclePath.replace(/^\//, "")}`
+      : `${oracleUrl.replace(/\/upload$/, "")}/files/${oraclePath.replace(/^\//, "")}`;
+
+    await supabase.from("media_files").insert({
+      user_id: userId,
+      movie_id: movieId,
+      bucket: "oracle",
+      path: oraclePath,
+      url: publicUrl,
+      file_name: file.name,
+      file_size: file.size,
+      file_type: file.type,
+      kind,
+    });
+
+    return { bucket: "oracle" as BucketName, path: oraclePath, url: publicUrl, size: file.size, type: file.type, name: file.name };
+  }
 
   const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string).replace(/\/$/, "");
   const endpoint = `${supabaseUrl}/storage/v1/object/${bucket}/${encodeURI(path)}`;

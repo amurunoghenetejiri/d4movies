@@ -28,6 +28,7 @@ import { Route as NollywoodRouteImport } from './routes/nollywood'
 import { Route as MoviesRouteImport } from './routes/movies'
 import { Route as ModeratorRouteImport } from './routes/moderator'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as LatestRouteImport } from './routes/latest'
 import { Route as KoreanDramaRouteImport } from './routes/korean-drama'
 import { Route as HollywoodRouteImport } from './routes/hollywood'
@@ -149,6 +150,11 @@ const ModeratorRoute = ModeratorRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LatestRoute = LatestRouteImport.update({
@@ -976,6 +982,7 @@ const rootRouteChildren: RootRouteChildren = {
   KoreanDramaRoute: KoreanDramaRoute,
   LatestRoute: LatestRoute,
   LoginRoute: LoginRoute,
+  AuthCallbackRoute,
   ModeratorRoute: ModeratorRoute,
   MoviesRoute: MoviesRoute,
   NollywoodRoute: NollywoodRoute,
