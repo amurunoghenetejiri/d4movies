@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label";
 import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
@@ -60,11 +59,17 @@ function Register() {
   const google = async () => {
     setLoading(true);
     try {
-      const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
-      if (res.error) toast.error(res.error.message ?? "Google sign-up failed");
+      const redirectTo = `${window.location.origin}/auth/callback`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          queryParams: { access_type: "offline", prompt: "consent" },
+        },
+      });
+      if (error) toast.error(error.message ?? "Google sign-up failed");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Google sign-up failed.");
-    } finally {
       setLoading(false);
     }
   };
