@@ -41,17 +41,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const user = session?.user ?? null;
 
   const loadUserData = async (uid: string) => {
-    // Defer to avoid deadlocks inside onAuthStateChange
-    const [{ data: p }, { data: r }] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, full_name, username, email, phone, avatar_url, subscription_status")
-        .eq("id", uid)
-        .maybeSingle(),
-      supabase.from("user_roles").select("role").eq("user_id", uid),
-    ]);
-    setProfile((p as Profile | null) ?? null);
-    setRoles(((r as { role: string }[] | null) ?? []).map((x) => x.role));
+    try {
+      const [{ data: p }, { data: r }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, full_name, username, email, phone, avatar_url, subscription_status")
+          .eq("id", uid)
+          .maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", uid),
+      ]);
+      setProfile((p as Profile | null) ?? null);
+      setRoles(((r as { role: string }[] | null) ?? []).map((x) => x.role));
+    } catch (err) {
+      // Profile/RLS errors must NOT log the user out
+      console.warn("[auth] loadUserData", err);
+    }
   };
 
   useEffect(() => {
@@ -59,19 +63,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       if (!mounted) return;
-      // Keep prior session on transient TOKEN_REFRESHED glitches if s is null unexpectedly
       if (event === "SIGNED_OUT") {
         setSession(null);
         setProfile(null);
         setRoles([]);
         return;
       }
-      setSession(s);
-      if (s?.user) {
-        setTimeout(() => void loadUserData(s.user.id), 0);
-      } else if (event === "INITIAL_SESSION") {
-        setProfile(null);
-        setRoles([]);
+      // Only update session when we actually have a session object.
+      // Never wipe a good session because of a null payload on TOKEN_REFRESHED.
+      if (s) {
+        setSession(s);
+        if (s.user) setTimeout(() => void loadUserData(s.user.id), 0);
       }
     });
 

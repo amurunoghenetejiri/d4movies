@@ -44,30 +44,29 @@ function createSupabaseClient() {
     throw new Error(message);
   }
 
-  // Lovable preview uses brokered storage; production/Vercel must use localStorage
-  // or sessions vanish after a few seconds when the editor broker is absent.
-  const inLovablePreview =
-    typeof window !== "undefined" &&
-    window.parent !== window &&
-    /lovable/i.test(document.referrer + window.location.hostname);
-
+  // Always prefer real browser localStorage on Vercel/production.
+  // Only use Lovable's preview broker inside lovable.app / lovable.dev embeds.
+  const host = typeof window !== "undefined" ? window.location.hostname : "";
+  const inLovableHost = /lovable\.(app|dev)$/i.test(host) || host.endsWith("lovableproject.com");
   const storage =
-    inLovablePreview
-      ? brokeredPreviewStorage()
-      : typeof window !== "undefined"
-        ? window.localStorage
-        : undefined;
+    typeof window === "undefined"
+      ? undefined
+      : inLovableHost
+        ? brokeredPreviewStorage() ?? window.localStorage
+        : window.localStorage;
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     global: {
       fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
     },
     auth: {
-      storage,
+      storage: storage as any,
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
+      // PKCE is fine for OAuth; password sessions still persist with localStorage
       flowType: "pkce",
+      storageKey: "d4movies-auth",
     },
   });
 }
