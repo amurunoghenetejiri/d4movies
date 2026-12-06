@@ -16,7 +16,6 @@ D4 Movies is a movie discovery and playback website. Users can:
 
 Playback integrates **YouTube**-based sources where applicable.
 
-> This README does **not** document third-party scraper brands or unofficial APIs. Only the product behaviour of D4 Movies is described.
 
 ---
 
