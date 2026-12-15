@@ -54,6 +54,9 @@ function UploadPage() {
   const [tags, setTags] = useState("");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("Hollywood");
   const [quality, setQuality] = useState<(typeof QUALITIES)[number]>("HD");
+  const [sourceQuality, setSourceQuality] = useState<SourceQuality>("720p");
+  const [directUrl, setDirectUrl] = useState("");
+  const allMovies = useAllMovies();
   const [externalRef, setExternalRef] = useState<{ id: number; media_type: "movie" | "tv" } | null>(null);
   const [posterOverride, setPosterOverride] = useState<string | null>(null);
   const [backdropOverride, setBackdropOverride] = useState<string | null>(null);
@@ -178,10 +181,13 @@ function UploadPage() {
     const posterUrl = finished.poster.url ?? posterOverride ?? PLACEHOLDER_POSTER;
     const backdropUrl = finished.backdrop.url ?? backdropOverride ?? PLACEHOLDER_BACKDROP;
     const trailerUrl = finished.trailer.url ?? trailerYt ?? null;
-    const movieUrl = finished.movie.url ?? null;
+    const movieUrl = finished.movie.url ?? (directUrl.trim() || null);
 
     if (!movieUrl && !trailerUrl) {
-      return toast.error("Upload a movie file, or select a title so we can attach a trailer.");
+      return toast.error("Add a direct movie link (MKV/MP4), upload a file, or select a title with a trailer.");
+    }
+    if (directUrl.trim() && !/^https?:\/\//i.test(directUrl.trim())) {
+      return toast.error("Direct link must start with http:// or https://");
     }
 
     setSubmitting(true);
@@ -221,6 +227,22 @@ function UploadPage() {
     if (error || !inserted) {
       toast.error(error?.message ?? "Failed to publish");
       return;
+    }
+
+    // Multi-quality source row (unique per quality)
+    if (directUrl.trim() || finished.movie.url) {
+      const srcUrl = (directUrl.trim() || finished.movie.url || "").trim();
+      const srcRes = await insertMovieSource({
+        movieId: inserted.id,
+        quality: sourceQuality,
+        url: srcUrl,
+        userId: user.id,
+        label: sourceQuality,
+      });
+      if (!srcRes.ok) {
+        toast.error(srcRes.error);
+        // movie row already created — still navigate
+      }
     }
 
     const doneIds = (Object.keys(slots) as SlotKey[])
@@ -317,7 +339,33 @@ function UploadPage() {
   <>
     {/* Files */}
         <div className="grid md:grid-cols-2 gap-4">
-          <FileDrop label="Movie file" accept="video/*" hint="MP4 / WebM / MOV — streams privately" slot={slots.movie} job={jobFor("movie")} onFile={(f) => startUpload("movie", "movies", "movie", f)} onCancel={() => cancelSlot("movie")} />
+          <FileDrop label="Movie file (optional)" accept="video/*,.mkv" hint="MP4 / WebM / MOV / MKV — or use a direct link below" slot={slots.movie} job={jobFor("movie")} onFile={(f) => startUpload("movie", "movies", "movie", f)} onCancel={() => cancelSlot("movie")} />
+          <div className="glass rounded-2xl p-4 space-y-3">
+            <div className="font-semibold text-sm">Direct stream / download link</div>
+            <p className="text-xs text-muted-foreground">Paste the host URL (e.g. Ninja rocks / CDN .mkv). Users will play and download from this link.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs">Quality</Label>
+                <select
+                  value={sourceQuality}
+                  onChange={(e) => setSourceQuality(e.target.value as SourceQuality)}
+                  className="mt-1 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                >
+                  {QUALITY_OPTIONS.map((q) => (
+                    <option key={q} value={q} className="bg-background">{q}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-span-1 flex items-end">
+                <p className="text-[11px] text-muted-foreground">Same quality cannot be added twice for one title.</p>
+              </div>
+            </div>
+            <Input
+              value={directUrl}
+              onChange={(e) => setDirectUrl(e.target.value)}
+              placeholder="https://…/movie.mkv"
+            />
+          </div>
           </div>
         
 

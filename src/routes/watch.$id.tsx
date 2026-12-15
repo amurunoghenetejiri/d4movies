@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuth } from "@/hooks/use-auth";
 import { useQueueDownload } from "@/lib/user-data";
+import { useMovieSources, downloadFromUrl } from "@/lib/movie-sources";
 
 export const Route = createFileRoute("/watch/$id")({
   head: ({ params }) => ({
@@ -31,6 +32,18 @@ function Watch() {
   const m = useMovieBySlug(id);
   const all = useAllMovies();
   const nav = useNavigate();
+  const sourcesQ = useMovieSources(m?.dbId);
+  const search = (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("q") : null) || "";
+  const playUrl = (() => {
+    const list = sourcesQ.data ?? [];
+    if (search && list.length) {
+      const hit = list.find((s) => s.quality.toLowerCase() === search.toLowerCase());
+      if (hit?.url) return hit.url;
+    }
+    if (list[0]?.url) return list[0].url;
+    return m?.movieUrl || "";
+  })();
+
   const { user } = useAuth();
   const recordProgress = useRecordProgress();
   const queueDl = useQueueDownload();
@@ -308,10 +321,10 @@ function Watch() {
           onMouseLeave={onMouseUp}
           style={{ filter: `brightness(${brightness})` }}
         >
-          {m.movieUrl ? (
+          {playUrl ? (
             <video
               ref={videoRef}
-              src={m.movieUrl}
+              src={playUrl}
               poster={m.backdrop}
               autoPlay
               playsInline
@@ -334,7 +347,7 @@ function Watch() {
               <div className="absolute inset-0 grid place-items-center text-center p-4">
                 <div>
                   <p className="text-sm text-muted-foreground">Streaming source not yet available.</p>
-                  <p className="text-xs text-muted-foreground mt-1">Upload a movie file from the Upload page to make this playable.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Add a direct MKV/MP4 link or upload a file on the Upload page.</p>
                 </div>
               </div>
             </>

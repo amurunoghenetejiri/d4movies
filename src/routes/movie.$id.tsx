@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { MovieRow } from "@/components/movies/MovieRow";
 import { useAllMovies, useMovieBySlug } from "@/lib/movies";
@@ -7,6 +7,10 @@ import {
   Bookmark, Download, Heart, Play, Share2, Star, PlayCircle,
   ThumbsUp, ThumbsDown, Flag, Trash2, Send, X,
 } from "lucide-react";
+import { BackButton } from "@/components/movies/BackButton";
+import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
+import { useMovieSources, downloadFromUrl, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
+import { useTmdbDetail, tmdbPoster } from "@/lib/tmdb";
 import { toast } from "sonner";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
@@ -59,6 +63,9 @@ function Details() {
 
   return (
     <AppShell>
+      <div className="px-4 pt-3 md:px-6">
+        <BackButton fallback="/" />
+      </div>
       <MovieHero m={m} />
       <div className="space-y-12 mt-6">
         <MovieRow title="Similar Movies" movies={related} />
@@ -180,14 +187,7 @@ function MovieHero({ m }: { m: import("@/lib/movies").Movie }) {
             <Meta label="Language" value={m.language} />
             <Meta label="Year" value={String(m.year)} />
           </dl>
-          {m.cast.length > 0 && (
-            <div className="mt-2">
-              <div className="text-xs uppercase tracking-widest text-muted-foreground">Cast</div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {m.cast.map((c) => <span key={c} className="rounded-full glass px-3 py-1 text-xs">{c}</span>)}
-              </div>
-            </div>
-          )}
+          <CastAndSources m={m} />
         </div>
       </div>
       {showTrailer && m.trailerUrl && (
@@ -334,6 +334,85 @@ function CommentItem({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+
+function CastAndSources({ m }: { m: import("@/lib/movies").Movie }) {
+  const sources = useMovieSources(m.dbId);
+  const tmdb = useTmdbDetail(m.tmdbId ?? undefined);
+  const people: CastPerson[] = (tmdb.data?.credits?.cast ?? []).slice(0, 16).map((c) => ({
+    id: c.id,
+    name: c.name,
+    character: c.character,
+    profile_path: c.profile_path,
+  }));
+  const fallbackPeople: CastPerson[] =
+    people.length > 0
+      ? people
+      : m.cast.map((name, i) => ({ id: i, name }));
+
+  const list = sources.data ?? [];
+  const hasDirect = list.length > 0 || Boolean(m.movieUrl);
+
+  return (
+    <div className="mt-4 space-y-4">
+      {fallbackPeople.length > 0 && (
+        <div>
+          <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">Cast</div>
+          <CastGrid people={fallbackPeople} />
+        </div>
+      )}
+      {hasDirect && (
+        <div>
+          <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">Watch / Download quality</div>
+          <div className="flex flex-wrap gap-2">
+            {list.length === 0 && m.movieUrl ? (
+              <>
+                <Link
+                  to="/watch/$id"
+                  params={{ id: m.id }}
+                  search={{ q: m.quality } as never}
+                  className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                >
+                  Play {m.quality}
+                </Link>
+                <button
+                  type="button"
+                  className="rounded-full glass px-4 py-2 text-sm font-semibold"
+                  onClick={() => downloadFromUrl(m.movieUrl!, `${m.title}.mkv`)}
+                >
+                  Download {m.quality}
+                </button>
+              </>
+            ) : (
+              list.map((s) => (
+                <div key={s.id} className="flex gap-1">
+                  <Link
+                    to="/watch/$id"
+                    params={{ id: m.id }}
+                    search={{ q: s.quality } as never}
+                    className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                  >
+                    Play {s.quality}
+                  </Link>
+                  <button
+                    type="button"
+                    className="rounded-full glass px-4 py-2 text-sm font-semibold"
+                    onClick={() => downloadFromUrl(s.url, `${m.title}-${s.quality}.mkv`)}
+                  >
+                    DL {s.quality}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Downloads use the direct file link (e.g. MKV from your host). Playback uses the same URL in the site player.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
