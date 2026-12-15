@@ -10,7 +10,7 @@ import {
 import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, downloadFromUrl, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
-import { useTmdbDetail, tmdbPoster } from "@/lib/tmdb";
+import { useTmdbDetail, tmdbPoster, tmdbBackdrop } from "@/lib/tmdb";
 import { toast } from "sonner";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
@@ -40,9 +40,60 @@ export const Route = createFileRoute("/movie/$id")({
   component: Details,
 });
 
+
+/** Prefer DB row; fill gaps from live TMDB so posters/cast/rating never look empty after link-only publish. */
+function useEnrichedMovie(m: import("@/lib/movies").Movie | undefined) {
+  const tmdb = useTmdbDetail(m?.tmdbId ?? undefined, "movie");
+  // retry as TV if movie detail empty and we have id
+  const tmdbTv = useTmdbDetail(
+    m?.tmdbId && (!tmdb.data || tmdb.isError) ? m.tmdbId : undefined,
+    "tv",
+  );
+  const d = tmdb.data ?? tmdbTv.data;
+  if (!m) return m;
+  if (!d) return m;
+  const isWeak = (url: string | undefined) =>
+    !url ||
+    url.startsWith("data:image/svg") ||
+    url.includes("placeholder") ||
+    url.includes("placehold") ||
+    url.includes("via.placeholder") ||
+    url.endsWith("/logo.png");
+  const poster = !isWeak(m.poster) ? m.poster : tmdbPoster(d.poster_path, "w500");
+  const backdrop = !isWeak(m.backdrop) ? m.backdrop : tmdbBackdrop(d.backdrop_path, "w1280");
+  const cast =
+    m.cast?.length > 0
+      ? m.cast
+      : (d.credits?.cast ?? []).slice(0, 20).map((c) => c.name);
+  const rating = m.rating > 0 ? m.rating : Number((d as { vote_average?: number }).vote_average) || 0;
+  const description = m.description?.trim() ? m.description : d.overview || m.description;
+  const trailerUrl =
+    m.trailerUrl ||
+    (() => {
+      const key = (d.videos?.results ?? []).find(
+        (v) => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser"),
+      )?.key;
+      return key ? `https://www.youtube.com/watch?v=${key}` : undefined;
+    })();
+  return {
+    ...m,
+    poster,
+    backdrop,
+    cast,
+    rating,
+    description,
+    trailerUrl: trailerUrl ?? m.trailerUrl,
+    director:
+      m.director && m.director !== "—"
+        ? m.director
+        : (d.credits?.crew ?? []).find((c) => c.job === "Director")?.name || m.director,
+  };
+}
+
 function Details() {
   const { id } = Route.useParams();
-  const m = useMovieBySlug(id);
+  const raw = useMovieBySlug(id);
+  const m = useEnrichedMovie(raw);
   const all = useAllMovies();
 
   if (!m) {
@@ -350,7 +401,7 @@ function CommentItem({
 
 function CastAndSources({ m }: { m: import("@/lib/movies").Movie }) {
   const sources = useMovieSources(m.dbId);
-  const tmdb = useTmdbDetail(m.tmdbId ?? undefined);
+  const tmdb = useTmdbDetail(m.tmdbId ?? undefined, "movie");
   const people: CastPerson[] = (tmdb.data?.credits?.cast ?? []).slice(0, 16).map((c) => ({
     id: c.id,
     name: c.name,

@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -38,6 +39,7 @@ type Slot = { jobId?: string; url?: string; path?: string };
 function UploadPage() {
   const { user, loading } = useAuth();
   const nav = useNavigate();
+  const queryClient = useQueryClient();
   useUploadManager(); // subscribe to job updates
 
   const [title, setTitle] = useState("");
@@ -70,6 +72,7 @@ function UploadPage() {
   const [backdropOverride, setBackdropOverride] = useState<string | null>(null);
   const [trailerYt, setTrailerYt] = useState<string | null>(null);
   const [writers, setWriters] = useState<string[]>([]);
+  const [imdbRating, setImdbRating] = useState(0);
   const uploadedTmdb = useUploadedByTmdb();
   const [submitting, setSubmitting] = useState(false);
 
@@ -93,7 +96,7 @@ function UploadPage() {
     return () => clearTimeout(t);
   }, [query]);
   const search = useTmdbSearch(debounced);
-  const detail = useTmdbDetail(externalRef?.media_type === "movie" ? externalRef.id : undefined);
+  const detail = useTmdbDetail(externalRef?.id, externalRef?.media_type === "tv" ? "tv" : "movie");
 
   useEffect(() => {
     if (!detail.data) return;
@@ -112,6 +115,14 @@ function UploadPage() {
     setWriters(crew.writers);
     setPosterOverride(tmdbPoster(d.poster_path, "w500"));
     setBackdropOverride(tmdbBackdrop(d.backdrop_path, "w1280"));
+    setImdbRating(Number((d as { vote_average?: number }).vote_average) || 0);
+    // TV uses name / first_air_date
+    const tvName = (d as { name?: string }).name;
+    if (tvName && !title) setTitle(tvName);
+    const air = (d as { first_air_date?: string }).first_air_date;
+    if (air) setYear(Number(air.slice(0, 4)) || year);
+    const epRuntime = (d as { episode_run_time?: number[] }).episode_run_time?.[0];
+    if (epRuntime) setDuration(epRuntime);
     const yt = tmdbYouTubeKey(d);
     setTrailerYt(yt ? `https://www.youtube.com/watch?v=${yt}` : null);
   }, [detail.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -213,6 +224,13 @@ function UploadPage() {
               trailer_url: trailerUrl ?? undefined,
               poster: posterUrl,
               backdrop: backdropUrl,
+              description: description || undefined,
+              actors: cast.split(",").map((c) => c.trim()).filter(Boolean),
+              genres: genres.split(",").map((g) => g.trim()).filter(Boolean),
+              director: director || undefined,
+              rating: imdbRating || undefined,
+              release_year: year,
+              runtime_minutes: duration,
             })
             .eq("id", existing.id);
         }
@@ -241,9 +259,13 @@ function UploadPage() {
           quality,
           runtime_minutes: duration,
           age_rating: ageRating,
+          rating: imdbRating || 0,
           tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
-          tmdb_id: externalRef?.media_type === "movie" || externalRef?.media_type === "tv" ? externalRef.id : null,
+          tmdb_id: externalRef?.id ?? null,
           writers,
+          trending: false,
+          featured: false,
+          top_rated: imdbRating >= 7.5,
         };
         if (user?.id) payload.created_by = user.id;
 
@@ -285,7 +307,8 @@ function UploadPage() {
         .map((j) => j!.id);
       if (doneIds.length && user?.id) await uploadManager.attachToMovie(doneIds, movieId, user.id);
 
-      toast.success("Link published — Stream, Trailer and Download are live on the title page.");
+      await queryClient.invalidateQueries({ queryKey: ["movies"] });
+      toast.success("Published with TMDB artwork — Stream, Trailer and Download are live.");
       nav({ to: "/movie/$id", params: { id: movieSlug } });
     } finally {
       setSubmitting(false);

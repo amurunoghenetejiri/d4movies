@@ -95,10 +95,14 @@ export type TmdbDetail = TmdbItem & {
   };
 };
 
-export const useTmdbDetail = (id: string | number | undefined) =>
+export const useTmdbDetail = (
+  id: string | number | undefined,
+  mediaType: "movie" | "tv" = "movie",
+) =>
   useQuery({
-    queryKey: ["tmdb", "detail", id],
-    queryFn: () => tmdbFetch<TmdbDetail>(`/movie/${id}`, { append_to_response: "videos,credits" }),
+    queryKey: ["tmdb", "detail", mediaType, id],
+    queryFn: () =>
+      tmdbFetch<TmdbDetail>(`/${mediaType}/${id}`, { append_to_response: "videos,credits" }),
     enabled: TMDB_ENABLED && !!id,
     staleTime: 10 * 60_000,
   });
