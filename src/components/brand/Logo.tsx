@@ -5,9 +5,9 @@ type Props = {
   glow?: boolean;
 };
 
-/** Brand mark — keep file small; prefer compressed PNG in /public. */
-export function Logo({ size = 40, withText = false, className = "", glow = false }: Props) {
-  const px = Math.min(Math.max(size, 24), 120);
+/** Brand mark — served from compressed /logo.png (~165KB). */
+export function Logo({ size = 48, withText = false, className = "", glow = false }: Props) {
+  const px = Math.min(Math.max(size, 24), 160);
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <img
