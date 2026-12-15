@@ -15,6 +15,7 @@ import { useTmdbSearch, useTmdbDetail, tmdbPoster, tmdbBackdrop, tmdbYouTubeKey,
 import { uploadManager, useUploadManager, formatBytes, formatEta } from "@/lib/upload-manager";
 import { useUploadedByTmdb } from "@/lib/movies";
 import type { BucketName } from "@/lib/uploads";
+import { QUALITY_OPTIONS, insertMovieSource, type SourceQuality } from "@/lib/movie-sources";
 
 export const Route = createFileRoute("/upload")({
   head: () => ({
@@ -58,9 +59,13 @@ function UploadPage() {
   const [directUrl, setDirectUrl] = useState("");
   const [season, setSeason] = useState(1);
   const [episode, setEpisode] = useState(1);
-  const isSeries = category === "TV Series" || category === "Korean Drama" || category === "Chinese Drama" || category === "Anime" || externalRef?.media_type === "tv";
-  const allMovies = useAllMovies();
   const [externalRef, setExternalRef] = useState<{ id: number; media_type: "movie" | "tv" } | null>(null);
+  const isSeries =
+    category === "TV Series" ||
+    category === "Korean Drama" ||
+    category === "Chinese Drama" ||
+    category === "Anime" ||
+    externalRef?.media_type === "tv";
   const [posterOverride, setPosterOverride] = useState<string | null>(null);
   const [backdropOverride, setBackdropOverride] = useState<string | null>(null);
   const [trailerYt, setTrailerYt] = useState<string | null>(null);

@@ -338,6 +338,9 @@ function Watch() {
               }}
               onEnded={() => user && m && recordProgress.mutate({ movieDbId: m.dbId, progress: 100 })}
               onDoubleClick={goFullscreen}
+              onError={() => {
+                flash("This host blocks in-app play — use Download");
+              }}
             >
               {m.subtitleUrl && <track kind="subtitles" src={m.subtitleUrl} srcLang="en" label="English" default />}
             </video>

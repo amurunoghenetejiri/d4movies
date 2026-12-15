@@ -128,15 +128,14 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
-  const [splash, setSplash] = useState(true);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (sessionStorage.getItem("d4tech-splash-seen")) {
-      setSplash(false);
-      return;
+  const [splash, setSplash] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return sessionStorage.getItem("d4tech-splash-seen") !== "1";
+    } catch {
+      return true;
     }
-    sessionStorage.setItem("d4tech-splash-seen", "1");
-  }, []);
+  });
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
@@ -156,7 +155,18 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <UploadManagerProvider>
-          {splash && <SplashScreen onDone={() => setSplash(false)} />}
+          {splash && (
+            <SplashScreen
+              onDone={() => {
+                try {
+                  sessionStorage.setItem("d4tech-splash-seen", "1");
+                } catch {
+                  /* ignore */
+                }
+                setSplash(false);
+              }}
+            />
+          )}
           <Outlet />
           <FloatingUploadDock />
           <InstallPrompt />
