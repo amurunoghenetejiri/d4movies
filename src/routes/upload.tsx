@@ -21,7 +21,7 @@ export const Route = createFileRoute("/upload")({
     meta: [
       { title: "Upload — D4MOVIES" },
       { name: "description", content: "Smart upload with automatic metadata. Publish movies, TV series and anime instantly." },
-      { property: "og:title", content: "Upload to D4MOVIES" },
+      { property: "og:title", content: "Upload movie link" },
       { property: "og:description", content: "Smart, background uploads with automatic metadata." },
     ],
   }),
@@ -56,6 +56,9 @@ function UploadPage() {
   const [quality, setQuality] = useState<(typeof QUALITIES)[number]>("HD");
   const [sourceQuality, setSourceQuality] = useState<SourceQuality>("720p");
   const [directUrl, setDirectUrl] = useState("");
+  const [season, setSeason] = useState(1);
+  const [episode, setEpisode] = useState(1);
+  const isSeries = category === "TV Series" || category === "Korean Drama" || category === "Chinese Drama" || category === "Anime" || externalRef?.media_type === "tv";
   const allMovies = useAllMovies();
   const [externalRef, setExternalRef] = useState<{ id: number; media_type: "movie" | "tv" } | null>(null);
   const [posterOverride, setPosterOverride] = useState<string | null>(null);
@@ -109,35 +112,24 @@ function UploadPage() {
   }, [detail.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickResult = (item: TmdbItem) => {
-    if (uploadedTmdb.has(item.id)) {
-      toast.error("This title is already on D4MOVIES.");
-      return;
-    }
     const t = item.title ?? (item as unknown as { name?: string }).name ?? "";
     setTitle(t);
     setQuery(t);
     setSearchOpen(false);
     if (item.media_type === "tv") setCategory("TV Series");
     setExternalRef({ id: item.id, media_type: (item.media_type ?? "movie") as "movie" | "tv" });
+    if (uploadedTmdb.has(item.id)) {
+      toast.message("Title already on D4MOVIES — you can still add another quality or episode link.");
+    }
   };
 
-  if (!loading && !user) {
-    return (
-      <AppShell>
-        <PageHeader kicker="Publish" title="Upload to D4MOVIES" />
-        <div className="mx-auto max-w-md px-4 pb-16 text-center space-y-4">
-          <p className="text-muted-foreground">You need an account to upload. Sign in or create one — it's free.</p>
-          <div className="flex justify-center gap-2">
-            <Button asChild className="rounded-full glow-emerald"><Link to="/login">Sign in</Link></Button>
-            <Button asChild variant="outline" className="rounded-full"><Link to="/register">Register</Link></Button>
-          </div>
-        </div>
-      </AppShell>
-    );
-  }
+  // Public upload: visitors and accounts can both submit direct links.
 
   const startUpload = async (key: SlotKey, bucket: BucketName, kind: string, file: File) => {
-    if (!user) return;
+    if (!user) {
+      toast.error("File upload needs an account. Paste a direct movie link instead — no account required.");
+      return;
+    }
     const jobId = await uploadManager.enqueue({
       file,
       bucket,
@@ -160,7 +152,6 @@ function UploadPage() {
   };
 
   const submit = async () => {
-    if (!user) return;
     if (!title.trim()) return toast.error("Title is required");
 
     const anyUploading = (Object.keys(slots) as SlotKey[]).some((k) => {
@@ -190,73 +181,114 @@ function UploadPage() {
       return toast.error("Direct link must start with http:// or https://");
     }
 
-    setSubmitting(true);
-    const { data: inserted, error } = await supabase
-      .from("movies")
-      .insert({
-        title: title.trim(),
-        slug,
-        description,
-        poster: posterUrl,
-        backdrop: backdropUrl,
-        trailer_url: trailerUrl,
-        movie_url: movieUrl,
-        subtitle_url: finished.subtitle.url ?? null,
-        thumbnail: finished.thumbnail.url ?? null,
-        genres: genres.split(",").map((g) => g.trim()).filter(Boolean),
-        actors: cast.split(",").map((c) => c.trim()).filter(Boolean),
-        director: director || null,
-        producer: producer || null,
-        original_title: originalTitle || null,
-        language,
-        country,
-        release_year: year,
-        category,
-        quality,
-        runtime_minutes: duration,
-        age_rating: ageRating,
-        tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
-        created_by: user.id,
-        tmdb_id: externalRef?.media_type === "movie" ? externalRef.id : null,
-        writers,
-      })
-      .select("id, slug")
-      .single();
-    setSubmitting(false);
-
-    if (error || !inserted) {
-      toast.error(error?.message ?? "Failed to publish");
-      return;
+    if (!movieUrl) {
+      return toast.error("Paste a direct movie link (MKV/MP4) so people can stream and download.");
     }
 
-    // Multi-quality source row (unique per quality)
-    if (directUrl.trim() || finished.movie.url) {
-      const srcUrl = (directUrl.trim() || finished.movie.url || "").trim();
+    setSubmitting(true);
+    try {
+      const tmdbId = externalRef?.id ?? null;
+      let movieId: string | null = null;
+      let movieSlug: string = slug;
+
+      // Reuse existing catalogue row if this TMDB title is already listed
+      if (tmdbId != null) {
+        const { data: existing } = await supabase
+          .from("movies")
+          .select("id, slug, movie_url")
+          .eq("tmdb_id", tmdbId)
+          .maybeSingle();
+        if (existing?.id) {
+          movieId = existing.id;
+          movieSlug = existing.slug;
+          await supabase
+            .from("movies")
+            .update({
+              movie_url: movieUrl,
+              trailer_url: trailerUrl ?? undefined,
+              poster: posterUrl,
+              backdrop: backdropUrl,
+            })
+            .eq("id", existing.id);
+        }
+      }
+
+      if (!movieId) {
+        const payload: Record<string, unknown> = {
+          title: title.trim(),
+          slug,
+          description,
+          poster: posterUrl,
+          backdrop: backdropUrl,
+          trailer_url: trailerUrl,
+          movie_url: movieUrl,
+          subtitle_url: finished.subtitle.url ?? null,
+          thumbnail: finished.thumbnail.url ?? null,
+          genres: genres.split(",").map((g) => g.trim()).filter(Boolean),
+          actors: cast.split(",").map((c) => c.trim()).filter(Boolean),
+          director: director || null,
+          producer: producer || null,
+          original_title: originalTitle || null,
+          language,
+          country,
+          release_year: year,
+          category,
+          quality,
+          runtime_minutes: duration,
+          age_rating: ageRating,
+          tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+          tmdb_id: externalRef?.media_type === "movie" || externalRef?.media_type === "tv" ? externalRef.id : null,
+          writers,
+        };
+        if (user?.id) payload.created_by = user.id;
+
+        const { data: inserted, error } = await supabase
+          .from("movies")
+          .insert(payload)
+          .select("id, slug")
+          .single();
+        if (error || !inserted) {
+          toast.error(error?.message ?? "Failed to publish — check Supabase RLS allows public inserts on movies.");
+          return;
+        }
+        movieId = inserted.id;
+        movieSlug = inserted.slug;
+      }
+
+      const srcUrl = (directUrl.trim() || finished.movie.url || movieUrl || "").trim();
+      const label =
+        isSeries
+          ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")} · ${sourceQuality}`
+          : sourceQuality;
+
       const srcRes = await insertMovieSource({
-        movieId: inserted.id,
+        movieId,
         quality: sourceQuality,
         url: srcUrl,
-        userId: user.id,
-        label: sourceQuality,
+        userId: user?.id ?? null,
+        label,
+        season: isSeries ? season : null,
+        episode: isSeries ? episode : null,
       });
       if (!srcRes.ok) {
         toast.error(srcRes.error);
-        // movie row already created — still navigate
       }
+
+      const doneIds = (Object.keys(slots) as SlotKey[])
+        .map((k) => jobFor(k))
+        .filter((j) => j?.status === "done")
+        .map((j) => j!.id);
+      if (doneIds.length && user?.id) await uploadManager.attachToMovie(doneIds, movieId, user.id);
+
+      toast.success("Link published — Stream, Trailer and Download are live on the title page.");
+      nav({ to: "/movie/$id", params: { id: movieSlug } });
+    } finally {
+      setSubmitting(false);
     }
-
-    const doneIds = (Object.keys(slots) as SlotKey[])
-      .map((k) => jobFor(k))
-      .filter((j) => j?.status === "done")
-      .map((j) => j!.id);
-    if (doneIds.length) await uploadManager.attachToMovie(doneIds, inserted.id, user.id);
-
-    toast.success("Published! Your title is live.");
-    nav({ to: "/movie/$id", params: { id: inserted.slug } });
   };
 
   const results = (search.data ?? [])
-    .filter((r) => (r.media_type === "movie" || r.media_type === "tv") && !uploadedTmdb.has(r.id))
+    .filter((r) => r.media_type === "movie" || r.media_type === "tv")
     .slice(0, 8);
 
 
@@ -264,8 +296,8 @@ function UploadPage() {
     <AppShell>
       <PageHeader
         kicker="Publish"
-        title="Smart Upload"
-        subtitle="Search for a title — we fill in the artwork, cast, and details. You just upload the video."
+        title="Upload movie link"
+        subtitle="Anyone can add a direct MKV/MP4 link — no account needed. Search the title, paste the link, pick quality (and season/episode for series)."
       />
       <div className="mx-auto max-w-5xl px-4 md:px-6 pb-16 space-y-6">
         {/* Smart search */}
@@ -300,11 +332,17 @@ function UploadPage() {
                     <button
                       key={`${r.media_type}-${r.id}`}
                       onClick={() => pickResult(r)}
+                      data-listed={uploadedTmdb.has(r.id) ? "1" : "0"}
                       className="w-full flex gap-3 items-center px-3 py-2 hover:bg-white/5 text-left"
                     >
                       <img src={tmdbPoster(r.poster_path, "w342")} alt="" className="w-10 h-14 object-cover rounded-md shrink-0" />
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium truncate">{t}</div>
+                        <div className="text-sm font-medium truncate flex items-center gap-2">
+                          <span className="truncate">{t}</span>
+                          {uploadedTmdb.has(r.id) && (
+                            <span className="shrink-0 text-[10px] rounded-full bg-primary/20 text-primary px-1.5 py-0.5">On site</span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-muted-foreground">
                           {r.media_type === "tv" ? "TV" : "Movie"} · {date.slice(0, 4) || "—"} · ★ {r.vote_average?.toFixed(1) ?? "—"}
                         </div>
@@ -363,8 +401,20 @@ function UploadPage() {
             <Input
               value={directUrl}
               onChange={(e) => setDirectUrl(e.target.value)}
-              placeholder="https://…/movie.mkv"
+              placeholder="https://loadedfiles.net/…/Movie.S01E01.540p.mkv"
             />
+            {isSeries && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-xs">Season</Label>
+                  <Input type="number" min={1} value={season} onChange={(e) => setSeason(Math.max(1, +e.target.value || 1))} />
+                </div>
+                <div>
+                  <Label className="text-xs">Episode</Label>
+                  <Input type="number" min={1} value={episode} onChange={(e) => setEpisode(Math.max(1, +e.target.value || 1))} />
+                </div>
+              </div>
+            )}
           </div>
           </div>
         

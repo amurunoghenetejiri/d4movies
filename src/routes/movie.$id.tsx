@@ -142,9 +142,18 @@ function MovieHero({ m }: { m: import("@/lib/movies").Movie }) {
           </div>
           <p className="mt-2 max-w-2xl text-muted-foreground">{m.description}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button asChild size="lg" className="rounded-full glow-emerald"><Link to="/watch/$id" params={{ id: m.id }}><Play className="fill-current" />Watch Now</Link></Button>
-            <Button size="lg" variant="secondary" className="rounded-full" onClick={() => { if (m.trailerUrl) setShowTrailer(true); else toast("No trailer available"); }}><PlayCircle />Trailer</Button>
-            <Button size="lg" variant="ghost" className="rounded-full" disabled={!user} onClick={() => user && queueDl.mutate(m.dbId)}><Download />Download</Button>
+            <Button asChild size="lg" className="rounded-full glow-emerald">
+              <Link to="/watch/$id" params={{ id: m.id }}><Play className="fill-current" />Stream</Link>
+            </Button>
+            <Button size="lg" variant="secondary" className="rounded-full" onClick={() => { if (m.trailerUrl) setShowTrailer(true); else toast("No trailer available for this title yet"); }}><PlayCircle />Trailer</Button>
+            <Button size="lg" variant="ghost" className="rounded-full" onClick={() => {
+              if (m.movieUrl) {
+                downloadFromUrl(m.movieUrl, `${m.title}.mkv`);
+                toast.success("Starting download from the uploaded link…");
+              } else {
+                toast.error("No download link yet — upload a direct MKV/MP4 link for this title.");
+              }
+            }}><Download />Download</Button>
             <Button size="lg" variant="ghost" className={`rounded-full ${inWatch.data ? "text-primary" : ""}`}
               onClick={() => requireAuth() && toggleWatch.mutate({ movieDbId: m.dbId, isIn: !!inWatch.data })}>
               <Bookmark className={inWatch.data ? "fill-current" : ""} />

@@ -15,6 +15,7 @@ const links = [
   { to: "/trending", label: "Trending" },
   { to: "/latest", label: "Latest" },
   { to: "/genres", label: "Genres" },
+  { to: "/upload", label: "Upload" },
   { to: "/downloads", label: "Downloads" },
 ];
 
@@ -84,6 +85,9 @@ export function Navbar() {
           <div className="flex items-center gap-1 md:gap-2">
             <Button asChild variant="ghost" size="icon" className="rounded-full">
               <Link to="/search" aria-label="Search"><Search className="size-5" /></Link>
+            </Button>
+            <Button asChild variant="ghost" size="icon" className="rounded-full" title="Upload movie link">
+              <Link to="/upload" aria-label="Upload movie"><UploadCloud className="size-5" /></Link>
             </Button>
 
             {user ? (
