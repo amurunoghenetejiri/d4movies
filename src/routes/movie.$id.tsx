@@ -3,6 +3,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { CustomVideoPlayer } from "@/components/player/CustomVideoPlayer";
 import { MovieRow } from "@/components/movies/MovieRow";
 import { TmdbRow } from "@/components/movies/TmdbRow";
+import { TmdbCard } from "@/components/movies/TmdbCard";
 import { useAllMovies, useMovieBySlug } from "@/lib/movies";
 import { Button } from "@/components/ui/button";
 import {

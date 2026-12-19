@@ -1,7 +1,6 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Logo } from "@/components/brand/Logo";
 import { TmdbCard } from "@/components/movies/TmdbCard";
 import { useAllMovies } from "@/lib/movies";
 import {
@@ -9,9 +8,8 @@ import {
   useTmdbSearch,
   useTmdbPopular,
   tmdbPoster,
-  type TmdbItem,
 } from "@/lib/tmdb";
-import { Search as SearchIcon, Clock, Trash2, Bell, X, Flame } from "lucide-react";
+import { Search as SearchIcon, Clock, Trash2, X, Flame } from "lucide-react";
 
 export const Route = createFileRoute("/search")({
   head: () => ({
@@ -24,7 +22,6 @@ export const Route = createFileRoute("/search")({
 });
 
 const RECENT_KEY = "d4_recent_searches_v1";
-
 type Recent = { q: string; poster?: string | null };
 
 function loadRecent(): Recent[] {
@@ -34,7 +31,6 @@ function loadRecent(): Recent[] {
     return [];
   }
 }
-
 function saveRecent(list: Recent[]) {
   try {
     localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 10)));
@@ -46,7 +42,6 @@ function saveRecent(list: Recent[]) {
 function SearchPage() {
   const [q, setQ] = useState("");
   const [recent, setRecent] = useState<Recent[]>([]);
-  const nav = useNavigate();
   const movies = useAllMovies();
   const tmdb = useTmdbSearch(q.trim());
   const popular = useTmdbPopular();
@@ -85,98 +80,71 @@ function SearchPage() {
     saveRecent([]);
   };
 
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (q.trim()) pushRecent(q.trim(), tmdbHits[0]?.poster_path ? tmdbPoster(tmdbHits[0].poster_path, "w185") : null);
-  };
-
   return (
     <AppShell>
-      <div className="relative min-h-[100dvh] pb-28">
-        {/* Hero banner like mock */}
-        <div className="relative overflow-hidden">
-          <div className="absolute inset-0">
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  "radial-gradient(ellipse at 70% 15%, rgba(0,120,60,0.4) 0%, transparent 55%), radial-gradient(ellipse at 20% 80%, rgba(0,40,20,0.5) 0%, transparent 50%), linear-gradient(180deg, #0b1210 0%, #050707 100%)",
-              }}
-            />
-            {/* Collage feel */}
-            <div className="absolute inset-0 opacity-40 mix-blend-lighten pointer-events-none">
-              <div className="absolute -right-4 top-0 w-[55%] h-full bg-gradient-to-l from-primary/20 to-transparent" />
-            </div>
-          </div>
-
-          <div className="relative z-10 px-4 pt-3 pb-6">
-            <div className="flex items-center justify-between mb-5">
-              <Logo size={48} className="max-h-10" />
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="relative size-9 rounded-full bg-white/10 grid place-items-center border border-white/10"
-                  aria-label="Notifications"
-                >
-                  <Bell className="size-4" />
-                  <span className="absolute -top-0.5 -right-0.5 size-4 rounded-full bg-red-500 text-[9px] font-bold grid place-items-center">
-                    3
-                  </span>
-                </button>
-                <Link
-                  to="/profile"
-                  className="size-9 rounded-full bg-white/10 grid place-items-center border border-white/10 overflow-hidden"
-                >
-                  <span className="text-xs font-bold text-primary">D4</span>
-                </Link>
-              </div>
-            </div>
-
-            <h1 className="text-center text-2xl sm:text-3xl font-bold leading-tight">
-              Search Your Favourite
-              <br />
-              <span className="text-gradient-emerald">Movies & TV Shows</span>
-            </h1>
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              Find any movie, TV series, or anime instantly…
-            </p>
-
-            <form onSubmit={onSubmit} className="mt-5 relative">
-              <div className="flex items-center gap-2 rounded-full border border-primary/50 bg-black/50 backdrop-blur-md pl-4 pr-1.5 py-1.5 shadow-[0_0_24px_-6px_rgba(0,200,83,0.45)]">
-                <SearchIcon className="size-4 text-muted-foreground shrink-0" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search movies, TV series, anime…"
-                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 min-w-0"
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  className="size-10 rounded-full bg-primary text-primary-foreground grid place-items-center shrink-0 glow-emerald"
-                  aria-label="Search"
-                >
-                  <SearchIcon className="size-4" />
-                </button>
-              </div>
-            </form>
-          </div>
+      <div className="relative min-h-[70vh] pb-28">
+        {/* Backdrop under global navbar */}
+        <div className="absolute inset-x-0 top-0 h-[42vh] overflow-hidden pointer-events-none">
+          <img
+            src="https://image.tmdb.org/t/p/w1280/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg"
+            alt=""
+            className="h-full w-full object-cover object-top opacity-35"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/80 to-background" />
+          <div className="absolute inset-0 bg-gradient-to-r from-background/70 via-transparent to-background/50" />
         </div>
 
-        <div className="px-4 mt-2 space-y-6">
-          {/* Recent */}
+        <div className="relative z-10 px-4 pt-2">
+          <h1 className="text-center text-2xl sm:text-3xl font-bold leading-tight">
+            Search Your Favourite
+            <br />
+            <span className="text-gradient-emerald">Movies & TV Shows</span>
+          </h1>
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            Find any movie, TV series, or anime instantly…
+          </p>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (q.trim()) {
+                pushRecent(
+                  q.trim(),
+                  tmdbHits[0]?.poster_path ? tmdbPoster(tmdbHits[0].poster_path, "w185") : null,
+                );
+              }
+            }}
+            className="mt-5 relative"
+          >
+            <div className="flex items-center gap-2 rounded-full border border-primary/50 bg-black/55 backdrop-blur-md pl-4 pr-1.5 py-1.5 shadow-[0_0_24px_-6px_rgba(0,200,83,0.45)]">
+              <SearchIcon className="size-4 text-muted-foreground shrink-0" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search movies, TV series, anime…"
+                className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 min-w-0"
+                autoFocus
+              />
+              <button
+                type="submit"
+                className="size-10 rounded-full bg-primary text-primary-foreground grid place-items-center shrink-0 glow-emerald"
+                aria-label="Search"
+              >
+                <SearchIcon className="size-4" />
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div className="relative z-10 px-4 mt-5 space-y-6">
           {!hasQuery && recent.length > 0 && (
-            <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+            <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 backdrop-blur-sm">
               <div className="flex items-center justify-between mb-2.5">
                 <div className="flex items-center gap-1.5 text-sm font-semibold">
                   <Clock className="size-3.5 text-muted-foreground" />
                   Recent Searches
                 </div>
-                <button
-                  type="button"
-                  onClick={clearRecent}
-                  className="text-[11px] text-primary flex items-center gap-1"
-                >
+                <button type="button" onClick={clearRecent} className="text-[11px] text-primary flex items-center gap-1">
                   Clear All <Trash2 className="size-3" />
                 </button>
               </div>
@@ -215,7 +183,6 @@ function SearchPage() {
             </section>
           )}
 
-          {/* Results */}
           {hasQuery && (
             <section>
               <h2 className="text-base font-bold mb-3">
@@ -229,7 +196,13 @@ function SearchPage() {
                   <p className="text-[11px] text-primary mb-2 font-medium">On D4MOVIES</p>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                     {libHits.map((m) => (
-                      <Link key={m.id} to="/movie/$id" params={{ id: m.id }} className="block" onClick={() => pushRecent(m.title, m.poster)}>
+                      <Link
+                        key={m.id}
+                        to="/movie/$id"
+                        params={{ id: m.id }}
+                        className="block"
+                        onClick={() => pushRecent(m.title, m.poster)}
+                      >
                         <div className="aspect-[2/3] rounded-xl overflow-hidden bg-muted ring-1 ring-white/5">
                           <img src={m.poster} alt="" className="h-full w-full object-cover" />
                         </div>
@@ -257,7 +230,6 @@ function SearchPage() {
             </section>
           )}
 
-          {/* Popular when idle */}
           {!hasQuery && (
             <section>
               <div className="flex items-center justify-between mb-3">
@@ -270,14 +242,7 @@ function SearchPage() {
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                 {(popular.data ?? []).slice(0, 12).map((it) => (
-                  <div key={it.id} className="min-w-0">
-                    <TmdbCard item={it} size="sm" fill />
-                    {it.vote_average > 0 && (
-                      <p className="mt-0.5 text-[10px] text-primary flex items-center gap-0.5 px-0.5">
-                        ★ {it.vote_average.toFixed(1)}
-                      </p>
-                    )}
-                  </div>
+                  <TmdbCard key={it.id} item={it} size="sm" fill />
                 ))}
               </div>
             </section>

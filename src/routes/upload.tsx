@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { UploadCloud, X, RefreshCw, Loader2, CheckCircle2, Search as SearchIcon, Film, Pause, Play } from "lucide-react";
+import { UploadCloud, X, RefreshCw, Loader2, CheckCircle2, Search as SearchIcon, Film, Pause, Play, Link2, Lightbulb, Flame } from "lucide-react";
 import { useTmdbSearch, useTmdbDetail, tmdbPoster, tmdbBackdrop, tmdbYouTubeKey, extractCrew, type TmdbItem } from "@/lib/tmdb";
 import { uploadManager, useUploadManager, formatBytes, formatEta } from "@/lib/upload-manager";
 import { useUploadedByTmdb } from "@/lib/movies";
@@ -322,34 +322,52 @@ function UploadPage() {
 
   return (
     <AppShell>
-      <PageHeader
-        kicker="Publish"
-        title="Upload movie link"
-        subtitle="Anyone can add a direct MKV/MP4 link — no account needed. Search the title, paste the link, pick quality (and season/episode for series)."
-      />
-      <div className="mx-auto max-w-5xl px-4 md:px-6 pb-16 space-y-6">
-        {/* Smart search */}
-        <div className="glass-strong rounded-3xl p-4 md:p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold mb-2">
-            <Film className="size-4 text-primary" />
-            Search a title to auto-fill everything
+      <div className="relative pb-16">
+        {/* Hero backdrop */}
+        <div className="absolute inset-x-0 top-0 h-[36vh] overflow-hidden pointer-events-none">
+          <img
+            src="https://image.tmdb.org/t/p/w1280/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg"
+            alt=""
+            className="h-full w-full object-cover object-top opacity-30"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/85 to-background" />
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-3xl px-4 md:px-6 pt-2 space-y-5">
+          <div className="text-center pt-1">
+            <h1 className="text-2xl sm:text-3xl font-bold">
+              Upload <span className="text-gradient-emerald">Movie Link</span>
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
+              Paste a link, search for a title, or use a direct MKV/MP4 URL to add it to D4Movies.
+            </p>
+          </div>
+
+        {/* Smart search card */}
+        <div className="rounded-2xl border border-primary/25 bg-black/50 backdrop-blur-md p-4 shadow-[0_0_30px_-12px_rgba(0,200,83,0.35)]">
+          <div className="flex items-center gap-2 text-sm font-semibold mb-2.5 text-primary">
+            <Link2 className="size-4" />
+            Paste Movie Link or Search
           </div>
           <div className="relative">
-            <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2">
+            <div className="flex items-center gap-2 rounded-full border border-primary/40 bg-black/40 pl-3 pr-1.5 py-1.5">
               <SearchIcon className="size-4 text-muted-foreground" />
               <input
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); }}
                 onFocus={() => setSearchOpen(true)}
-                placeholder="Search movies, TV series or anime…"
-                className="bg-transparent flex-1 outline-none text-sm"
+                placeholder="Search movies, TV series or paste link…"
+                className="bg-transparent flex-1 outline-none text-sm min-w-0"
               />
               {search.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
               {query && (
-                <button onClick={() => { setQuery(""); setSearchOpen(false); }} className="p-1 rounded hover:bg-white/10">
+                <button type="button" onClick={() => { setQuery(""); setSearchOpen(false); }} className="p-1 rounded hover:bg-white/10">
                   <X className="size-3.5" />
                 </button>
               )}
+              <button type="button" className="size-9 rounded-full bg-primary text-primary-foreground grid place-items-center shrink-0" aria-label="Search">
+                <SearchIcon className="size-4" />
+              </button>
             </div>
             {searchOpen && debounced.length >= 2 && results.length > 0 && (
                <div className="mt-2 rounded-2xl glass-strong border border-white/10 shadow-2xl overflow-hidden max-h-[420px] overflow-y-auto">
@@ -493,6 +511,7 @@ function UploadPage() {
         </p>
           </>
         )}
+        </div>
       </div>
     </AppShell>
   );
