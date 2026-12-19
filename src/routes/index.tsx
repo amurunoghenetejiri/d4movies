@@ -110,16 +110,16 @@ function Home() {
     <AppShell>
       <HeroCarousel movies={heroSource.length ? heroSource : movies.slice(0, 6)} />
 
-      <div className="mt-4 md:mt-8 space-y-8 md:space-y-12">
+      <div className="mt-4 md:mt-4 space-y-5 md:space-y-5">
         {user && continueWatching.length > 0 && (
-          <MovieRow title="Continue Watching" subtitle="Pick up right where you left off" movies={continueWatching} size="md" />
+          <MovieRow title="Continue Watching" subtitle="Pick up right where you left off" movies={continueWatching} />
         )}
 
         {movies.length > 0 && (
-          <MovieRow title="Fresh Uploads" subtitle="From our creator community" movies={movies.slice(0, 14)} />
+          <MovieRow title="For You" subtitle="Picked for your taste" movies={movies.slice(0, 14)} />
         )}
 
-        <TmdbRow title="Trending This Week" subtitle="What the world is watching" items={trending.data} loading={trending.isLoading} />
+        <TmdbRow title="Trending" subtitle="Hot right now" items={trending.data} loading={trending.isLoading} />
         <TmdbRow title="Popular Movies" subtitle="The crowd favorites" items={popular.data} loading={popular.isLoading} />
         <TmdbRow title="Top Rated" subtitle="Critically acclaimed" items={topRated.data} loading={topRated.isLoading} />
         <TmdbRow title="Now Playing" subtitle="In theaters right now" items={nowPlaying.data} loading={nowPlaying.isLoading} />
@@ -134,25 +134,25 @@ function Home() {
 
         
         {/* Free public-domain classics — playable in-app */}
-        <section className="px-4 md:px-6 mt-8">
-          <div className="mb-3">
-            <h2 className="text-lg md:text-2xl font-bold">Free to watch</h2>
-            <p className="text-xs md:text-sm text-muted-foreground">Public-domain classics — tap to play & download in the D4MOVIES player.</p>
+        <section className="px-3 md:px-5">
+          <div className="mb-2">
+            <h2 className="text-base md:text-lg font-bold tracking-tight">Free to watch</h2>
+            <p className="text-[11px] text-muted-foreground">Public-domain classics</p>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar">
+          <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
             {ARCHIVE_MOVIES.map((m) => (
               <Link
                 key={m.id}
                 to="/movie/archive/$id"
                 params={{ id: m.id }}
-                className="group relative shrink-0 w-24 md:w-44 hover-lift block"
+                className="group relative shrink-0 w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 block"
               >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
-                  <img src={m.poster} alt={m.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
+                  <img src={m.poster} alt={m.title} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
                   <div className="absolute bottom-0 inset-x-0 p-2">
-                    <h3 className="text-xs md:text-sm font-semibold line-clamp-2">{m.title}</h3>
-                    <p className="text-[10px] text-muted-foreground">{m.year}</p>
+                    <h3 className="text-[11px] font-semibold line-clamp-2 text-white">{m.title}</h3>
+                    <p className="text-[10px] text-white/70">{m.year}</p>
                   </div>
                 </div>
               </Link>
@@ -180,17 +180,16 @@ function Home() {
 }
 
 function InfiniteFeed({ items, loading }: { items: TmdbItem[]; loading: boolean }) {
-  // Hide items already uploaded to avoid duplicates (the uploaded copy shows in "Fresh Uploads")
+  // Hide items already uploaded to avoid duplicates (the uploaded copy shows in "For You")
   const uploaded = useUploadedByTmdb();
   const filtered = items.filter((it) => !uploaded.has(it.id));
   if (filtered.length === 0 && !loading) return null;
   return (
-    <section className="px-4 md:px-6">
-      <div className="mb-3">
-        <h2 className="text-lg md:text-2xl font-bold">Endless Discovery</h2>
-        <p className="text-xs md:text-sm text-muted-foreground">Keep scrolling — there's always more.</p>
+    <section className="px-3 md:px-5">
+      <div className="mb-2">
+        <h2 className="text-base md:text-lg font-bold tracking-tight">Discover more</h2>
       </div>
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
+      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2 md:gap-3">
         {filtered.map((it) => (
           <TmdbCard key={it.id} item={it} size="sm" />
         ))}

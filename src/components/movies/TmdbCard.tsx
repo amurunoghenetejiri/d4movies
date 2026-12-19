@@ -3,48 +3,47 @@ import { Play, Star } from "lucide-react";
 import { tmdbPoster, type TmdbItem } from "@/lib/tmdb";
 import { useUploadedByTmdb } from "@/lib/movies";
 
-export function TmdbCard({ item, size = "md" }: { item: TmdbItem; size?: "sm" | "md" | "lg" }) {
-  const width = size === "lg" ? "w-36 md:w-64" : size === "sm" ? "w-[5.5rem] md:w-36" : "w-24 md:w-48";
-  const title = (item as any).title ?? (item as any).name ?? "Untitled";
+/** MovieBox-sized poster card: rating badge, title + year only. */
+export function TmdbCard({ item, size = "sm" }: { item: TmdbItem; size?: "sm" | "md" | "lg" }) {
+  const width =
+    size === "lg"
+      ? "w-[34vw] max-w-[150px] min-w-[110px] sm:w-32 md:w-36"
+      : size === "md"
+        ? "w-[32vw] max-w-[140px] min-w-[100px] sm:w-28 md:w-32"
+        : "w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 md:w-32";
+  const title = (item as { title?: string; name?: string }).title ?? (item as { name?: string }).name ?? "Untitled";
   const date = item.release_date ?? item.first_air_date ?? "";
   const year = date ? new Date(date).getFullYear() : "";
 
-  // If the movie is already uploaded, deep-link to our watchable copy instead
   const uploaded = useUploadedByTmdb();
   const local = item.id != null ? uploaded.get(item.id) : undefined;
-
   const linkProps = local
     ? ({ to: "/movie/$id", params: { id: local.id } } as const)
     : ({ to: "/tmdb/$id", params: { id: String(item.id) } } as const);
 
   return (
-    <Link {...linkProps} className={`group relative shrink-0 ${width} hover-lift block`}>
-      <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
+    <Link {...linkProps} className={`group relative shrink-0 ${width} block`}>
+      <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
         <img
           src={tmdbPoster(item.poster_path)}
           alt={title}
           loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90" />
-        <div className="absolute top-2 left-2 flex gap-1">
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full glass flex items-center gap-1">
-            <Star className="size-3 fill-gold text-gold" /> {item.vote_average.toFixed(1)}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+        {item.vote_average > 0 && (
+          <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
+            <Star className="size-2.5 fill-gold text-gold" /> {item.vote_average.toFixed(1)}
           </span>
-          {local && (
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/90 text-primary-foreground">
-              Playable
-            </span>
-          )}
-        </div>
+        )}
         <div className="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity">
-          <div className="grid place-items-center size-14 rounded-full bg-primary/90 text-primary-foreground shadow-2xl glow-emerald">
-            <Play className="size-6 fill-current" />
-          </div>
+          <span className="grid size-9 place-items-center rounded-full bg-primary/90 text-primary-foreground">
+            <Play className="size-3.5 fill-current" />
+          </span>
         </div>
-        <div className="absolute bottom-0 inset-x-0 p-3">
-          <h3 className="text-xs md:text-lg font-semibold line-clamp-1 text-foreground">{title}</h3>
-          <p className="text-[10px] md:text-sm lg:text-base text-muted-foreground">{year}</p>
+        <div className="absolute bottom-0 inset-x-0 p-2">
+          <h3 className="text-[11px] sm:text-xs font-semibold line-clamp-2 leading-snug text-white">{title}</h3>
+          {year ? <p className="text-[10px] text-white/70">{year}</p> : null}
         </div>
       </div>
     </Link>
