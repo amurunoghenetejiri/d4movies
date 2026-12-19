@@ -13,9 +13,9 @@ import {
   useTmdbNowPlaying, useTmdbPopular, useTmdbTopRated, useTmdbTrending,
   useTmdbTvPopular, useTmdbUpcoming, useTmdbByGenre,
   useTmdbInfiniteDiscover,
+  useTmdbSearch,
   type TmdbItem,
 } from "@/lib/tmdb"
-import { ARCHIVE_MOVIES } from "@/lib/archive-movies";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -74,6 +74,11 @@ function Home() {
   const horror = useTmdbByGenre(TMDB_GENRES.Horror);
   const romance = useTmdbByGenre(TMDB_GENRES.Romance);
   const animation = useTmdbByGenre(TMDB_GENRES.Animation);
+  const nollywood = useTmdbSearch("Nollywood");
+  const nollywoodItems = useMemo(
+    () => takeUnique(nollywood.data, new Set(), 12),
+    [nollywood.data],
+  );
 
   // Infinite discovery feed
   const infinite = useTmdbInfiniteDiscover();
@@ -171,34 +176,7 @@ function Home() {
         <TmdbRow title="Horror" items={rowTrending.horrorU} loading={horror.isLoading} />
         <TmdbRow title="Romance" items={rowTrending.romanceU} loading={romance.isLoading} />
         <TmdbRow title="Animation" items={rowTrending.animationU} loading={animation.isLoading} />
-
-        
-        {/* Free public-domain classics — playable in-app */}
-        <section className="px-3 md:px-5">
-          <div className="mb-2">
-            <h2 className="text-base md:text-lg font-bold tracking-tight">Free to watch</h2>
-            <p className="text-[11px] text-muted-foreground">Public-domain classics</p>
-          </div>
-          <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-            {ARCHIVE_MOVIES.map((m) => (
-              <Link
-                key={m.id}
-                to="/movie/archive/$id"
-                params={{ id: m.id }}
-                className="group relative shrink-0 w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 block"
-              >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
-                  <img src={m.poster} alt={m.title} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
-                  <div className="absolute bottom-0 inset-x-0 p-2">
-                    <h3 className="text-[11px] font-semibold line-clamp-2 text-white">{m.title}</h3>
-                    <p className="text-[10px] text-white/70">{m.year}</p>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
+        <TmdbRow title="Nollywood" subtitle="Nigerian cinema" items={nollywoodItems} loading={nollywood.isLoading} />
 
         {/* Endless feed */}
         {TMDB_ENABLED && (

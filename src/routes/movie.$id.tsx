@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
+import { CustomVideoPlayer } from "@/components/player/CustomVideoPlayer";
 import { MovieRow } from "@/components/movies/MovieRow";
 import { TmdbRow } from "@/components/movies/TmdbRow";
 import { useAllMovies, useMovieBySlug } from "@/lib/movies";
@@ -182,43 +183,19 @@ function MovieWatchLayout({
 
   return (
     <div className="pb-6 max-w-3xl mx-auto w-full overflow-x-hidden bg-background min-h-screen">
-      {/* Full-bleed player — MovieBox style, back overlaid */}
-      <div className="relative w-full bg-black aspect-video">
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={() => {
-            try {
-              if (window.history.length > 1) window.history.back();
-              else window.location.href = "/";
-            } catch {
-              window.location.href = "/";
-            }
-          }}
-          className="absolute left-2 top-2 z-20 size-9 rounded-full bg-black/45 backdrop-blur-md grid place-items-center text-white border border-white/15"
-        >
-          <ArrowLeft className="size-4" />
-        </button>
-        {playUrl ? (
-          <video
-            key={playUrl}
-            src={playUrl}
-            controls
-            playsInline
-            poster={m.backdrop || m.poster}
-            className="h-full w-full object-contain bg-black"
-          />
-        ) : (
-          <div className="relative h-full w-full">
-            <img src={m.backdrop || m.poster} alt="" className="h-full w-full object-cover opacity-80" />
-            <div className="absolute inset-0 grid place-items-center">
-              <span className="size-12 rounded-full bg-white/90 grid place-items-center text-black shadow-lg">
-                <Play className="size-5 fill-current ml-0.5" />
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
+            <CustomVideoPlayer
+        src={playUrl || null}
+        poster={m.backdrop || m.poster}
+        title={m.title}
+        onBack={() => {
+          try {
+            if (window.history.length > 1) window.history.back();
+            else window.location.href = "/";
+          } catch {
+            window.location.href = "/";
+          }
+        }}
+      />
 
       <div className="px-3 pt-3">
         <div className="flex items-start justify-between gap-2">
@@ -264,11 +241,6 @@ function MovieWatchLayout({
           </Button>
           <Button size="sm" className="rounded-full h-8 text-xs glow-emerald" onClick={download}>
             <Download className="size-3.5" /> Download
-          </Button>
-          <Button asChild size="sm" variant="outline" className="rounded-full h-8 text-xs">
-            <Link to="/movie/$id/info" params={{ id: m.id }}>
-              Full details
-            </Link>
           </Button>
         </div>
 
@@ -321,25 +293,25 @@ function MovieWatchLayout({
         <CastSection m={m} />
       </div>
 
-      {/* More like this = same genre from TMDB (~7) */}
-      <div className="mt-5 space-y-4">
+            <div className="mt-5 px-3 space-y-5">
         <TmdbRow
           title="More like this"
           subtitle={m.genres[0] ? `${m.genres[0]} picks` : undefined}
-          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(0, 7)}
+          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(0, 10)}
           loading={genreFeed.isLoading}
         />
-        {similarLocal.length > 0 && (
-          <MovieRow title="From the library" movies={similarLocal.slice(0, 7)} />
-        )}
-        <TmdbRow
-          title="You may also like"
-          subtitle="Related titles"
-          items={(genreFeed.data ?? [])
-            .filter((it) => it.id !== m.tmdbId)
-            .slice(7, 14)}
-          loading={genreFeed.isLoading}
-        />
+        {/* Vertical grid — You may also like */}
+        <section>
+          <h2 className="text-base font-bold tracking-tight mb-2">You may also like</h2>
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            {(genreFeed.data ?? [])
+              .filter((it) => it.id !== m.tmdbId)
+              .slice(0, 16)
+              .map((it) => (
+                <TmdbCard key={it.id} item={it} size="sm" fill />
+              ))}
+          </div>
+        </section>
       </div>
 
       {showTrailer && m.trailerUrl && (

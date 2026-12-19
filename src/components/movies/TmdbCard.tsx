@@ -4,7 +4,7 @@ import { tmdbPoster, type TmdbItem } from "@/lib/tmdb";
 import { useUploadedByTmdb } from "@/lib/movies";
 
 /** MovieBox-sized poster card: rating badge, title + year only. */
-export function TmdbCard({ item, size = "sm" }: { item: TmdbItem; size?: "sm" | "md" | "lg" }) {
+export function TmdbCard({ item, size = "sm", fill }: { item: TmdbItem; size?: "sm" | "md" | "lg"; fill?: boolean }) {
   const width =
     size === "lg"
       ? "w-[34vw] max-w-[150px] min-w-[110px] sm:w-32 md:w-36"
@@ -22,7 +22,7 @@ export function TmdbCard({ item, size = "sm" }: { item: TmdbItem; size?: "sm" | 
     : ({ to: "/tmdb/$id", params: { id: String(item.id) } } as const);
 
   return (
-    <Link {...linkProps} className={`group relative shrink-0 ${width} block`}>
+    <Link {...linkProps} className={`group relative ${fill ? "w-full" : "shrink-0 " + width} block`}>
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
         <img
           src={tmdbPoster(item.poster_path)}

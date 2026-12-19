@@ -59,9 +59,7 @@ export function Navbar() {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
-          scrolled ? "glass-strong" : "bg-transparent"
-        }`}
+        className="fixed inset-x-0 top-0 z-50 transition-all duration-300 bg-black/25 backdrop-blur-xl border-b border-white/5 supports-[backdrop-filter]:bg-black/20"
       >
         <div className="mx-auto flex h-12 md:h-14 max-w-7xl items-center justify-between gap-3 px-3 md:px-6">
           <Link to="/" className="flex items-center gap-2 shrink-0">
