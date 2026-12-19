@@ -9,238 +9,58 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as WatchlistRouteImport } from './routes/watchlist'
-import { Route as UploadRouteImport } from './routes/upload'
-import { Route as TvSeriesRouteImport } from './routes/tv-series'
-import { Route as TrendingRouteImport } from './routes/trending'
-import { Route as TopRatedRouteImport } from './routes/top-rated'
-import { Route as TermsRouteImport } from './routes/terms'
-import { Route as SupportRouteImport } from './routes/support'
-import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
-import { Route as ShortsRouteImport } from './routes/shorts'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SearchRouteImport } from './routes/search'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as RegisterRouteImport } from './routes/register'
-import { Route as ProfileRouteImport } from './routes/profile'
-import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as NollywoodRouteImport } from './routes/nollywood'
-import { Route as MoviesRouteImport } from './routes/movies'
-import { Route as ModeratorRouteImport } from './routes/moderator'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
-import { Route as LatestRouteImport } from './routes/latest'
-import { Route as KoreanDramaRouteImport } from './routes/korean-drama'
-import { Route as HollywoodRouteImport } from './routes/hollywood'
-import { Route as HistoryRouteImport } from './routes/history'
-import { Route as GenresRouteImport } from './routes/genres'
-import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
-import { Route as FavoritesRouteImport } from './routes/favorites'
-import { Route as FaqRouteImport } from './routes/faq'
-import { Route as DownloadsRouteImport } from './routes/downloads'
-import { Route as DmcaRouteImport } from './routes/dmca'
-import { Route as CountriesRouteImport } from './routes/countries'
-import { Route as ContactRouteImport } from './routes/contact'
-import { Route as ComingSoonRouteImport } from './routes/coming-soon'
-import { Route as ChineseDramaRouteImport } from './routes/chinese-drama'
-import { Route as BollywoodRouteImport } from './routes/bollywood'
-import { Route as AnimeRouteImport } from './routes/anime'
-import { Route as AdminRouteImport } from './routes/admin'
-import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as WatchIdRouteImport } from './routes/watch.$id'
-import { Route as TrailerIdRouteImport } from './routes/trailer.$id'
-import { Route as TmdbIdRouteImport } from './routes/tmdb.$id'
-import { Route as OmdbIdRouteImport } from './routes/omdb.$id'
-import { Route as MovieIdRouteImport } from './routes/movie.$id'
-import { Route as MovieIdInfoRouteImport } from './routes/movie.$id.info'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AnimeRouteImport } from './routes/anime'
+import { Route as BollywoodRouteImport } from './routes/bollywood'
+import { Route as ChineseDramaRouteImport } from './routes/chinese-drama'
+import { Route as ComingSoonRouteImport } from './routes/coming-soon'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as CountriesRouteImport } from './routes/countries'
+import { Route as DmcaRouteImport } from './routes/dmca'
+import { Route as DownloadsRouteImport } from './routes/downloads'
+import { Route as FaqRouteImport } from './routes/faq'
+import { Route as FavoritesRouteImport } from './routes/favorites'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as GenresRouteImport } from './routes/genres'
+import { Route as HistoryRouteImport } from './routes/history'
+import { Route as HollywoodRouteImport } from './routes/hollywood'
+import { Route as KoreanDramaRouteImport } from './routes/korean-drama'
+import { Route as LatestRouteImport } from './routes/latest'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ModeratorRouteImport } from './routes/moderator'
+import { Route as MoviesRouteImport } from './routes/movies'
+import { Route as NollywoodRouteImport } from './routes/nollywood'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SearchRouteImport } from './routes/search'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ShortsRouteImport } from './routes/shorts'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SupportRouteImport } from './routes/support'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TopRatedRouteImport } from './routes/top-rated'
+import { Route as TrendingRouteImport } from './routes/trending'
+import { Route as TvSeriesRouteImport } from './routes/tv-series'
+import { Route as UploadRouteImport } from './routes/upload'
+import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
-import { Route as WatchArchiveIdRouteImport } from './routes/watch.archive.$id'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as MovieIdRouteImport } from './routes/movie.$id'
+import { Route as OmdbIdRouteImport } from './routes/omdb.$id'
+import { Route as TmdbIdRouteImport } from './routes/tmdb.$id'
+import { Route as TrailerIdRouteImport } from './routes/trailer.$id'
+import { Route as WatchIdRouteImport } from './routes/watch.$id'
+import { Route as MovieIdInfoRouteImport } from './routes/movie.$id.info'
 import { Route as MovieArchiveIdRouteImport } from './routes/movie.archive.$id'
+import { Route as WatchArchiveIdRouteImport } from './routes/watch.archive.$id'
 
-const WatchlistRoute = WatchlistRouteImport.update({
-  id: '/watchlist',
-  path: '/watchlist',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const UploadRoute = UploadRouteImport.update({
-  id: '/upload',
-  path: '/upload',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TvSeriesRoute = TvSeriesRouteImport.update({
-  id: '/tv-series',
-  path: '/tv-series',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TrendingRoute = TrendingRouteImport.update({
-  id: '/trending',
-  path: '/trending',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TopRatedRoute = TopRatedRouteImport.update({
-  id: '/top-rated',
-  path: '/top-rated',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SupportRoute = SupportRouteImport.update({
-  id: '/support',
-  path: '/support',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
-  id: '/sitemap.xml',
-  path: '/sitemap.xml',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ShortsRoute = ShortsRouteImport.update({
-  id: '/shorts',
-  path: '/shorts',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SearchRoute = SearchRouteImport.update({
-  id: '/search',
-  path: '/search',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RegisterRoute = RegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProfileRoute = ProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NollywoodRoute = NollywoodRouteImport.update({
-  id: '/nollywood',
-  path: '/nollywood',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MoviesRoute = MoviesRouteImport.update({
-  id: '/movies',
-  path: '/movies',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ModeratorRoute = ModeratorRouteImport.update({
-  id: '/moderator',
-  path: '/moderator',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthCallbackRoute = AuthCallbackRouteImport.update({
-  id: '/auth/callback',
-  path: '/auth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LatestRoute = LatestRouteImport.update({
-  id: '/latest',
-  path: '/latest',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const KoreanDramaRoute = KoreanDramaRouteImport.update({
-  id: '/korean-drama',
-  path: '/korean-drama',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HollywoodRoute = HollywoodRouteImport.update({
-  id: '/hollywood',
-  path: '/hollywood',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HistoryRoute = HistoryRouteImport.update({
-  id: '/history',
-  path: '/history',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GenresRoute = GenresRouteImport.update({
-  id: '/genres',
-  path: '/genres',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
-  id: '/forgot-password',
-  path: '/forgot-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FavoritesRoute = FavoritesRouteImport.update({
-  id: '/favorites',
-  path: '/favorites',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FaqRoute = FaqRouteImport.update({
-  id: '/faq',
-  path: '/faq',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DownloadsRoute = DownloadsRouteImport.update({
-  id: '/downloads',
-  path: '/downloads',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DmcaRoute = DmcaRouteImport.update({
-  id: '/dmca',
-  path: '/dmca',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CountriesRoute = CountriesRouteImport.update({
-  id: '/countries',
-  path: '/countries',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ContactRoute = ContactRouteImport.update({
-  id: '/contact',
-  path: '/contact',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ComingSoonRoute = ComingSoonRouteImport.update({
-  id: '/coming-soon',
-  path: '/coming-soon',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChineseDramaRoute = ChineseDramaRouteImport.update({
-  id: '/chinese-drama',
-  path: '/chinese-drama',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BollywoodRoute = BollywoodRouteImport.update({
-  id: '/bollywood',
-  path: '/bollywood',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AnimeRoute = AnimeRouteImport.update({
-  id: '/anime',
-  path: '/anime',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRoute = AboutRouteImport.update({
@@ -248,39 +68,184 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WatchIdRoute = WatchIdRouteImport.update({
-  id: '/watch/$id',
-  path: '/watch/$id',
+const AnimeRoute = AnimeRouteImport.update({
+  id: '/anime',
+  path: '/anime',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TrailerIdRoute = TrailerIdRouteImport.update({
-  id: '/trailer/$id',
-  path: '/trailer/$id',
+const BollywoodRoute = BollywoodRouteImport.update({
+  id: '/bollywood',
+  path: '/bollywood',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TmdbIdRoute = TmdbIdRouteImport.update({
-  id: '/tmdb/$id',
-  path: '/tmdb/$id',
+const ChineseDramaRoute = ChineseDramaRouteImport.update({
+  id: '/chinese-drama',
+  path: '/chinese-drama',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OmdbIdRoute = OmdbIdRouteImport.update({
-  id: '/omdb/$id',
-  path: '/omdb/$id',
+const ComingSoonRoute = ComingSoonRouteImport.update({
+  id: '/coming-soon',
+  path: '/coming-soon',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MovieIdRoute = MovieIdRouteImport.update({
-  id: '/movie/$id',
-  path: '/movie/$id',
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MovieIdInfoRoute = MovieIdInfoRouteImport.update({
-  id: '/movie/$id/info',
-  path: '/movie/$id/info',
+const CountriesRoute = CountriesRouteImport.update({
+  id: '/countries',
+  path: '/countries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DmcaRoute = DmcaRouteImport.update({
+  id: '/dmca',
+  path: '/dmca',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadsRoute = DownloadsRouteImport.update({
+  id: '/downloads',
+  path: '/downloads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FaqRoute = FaqRouteImport.update({
+  id: '/faq',
+  path: '/faq',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FavoritesRoute = FavoritesRouteImport.update({
+  id: '/favorites',
+  path: '/favorites',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GenresRoute = GenresRouteImport.update({
+  id: '/genres',
+  path: '/genres',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoryRoute = HistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HollywoodRoute = HollywoodRouteImport.update({
+  id: '/hollywood',
+  path: '/hollywood',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KoreanDramaRoute = KoreanDramaRouteImport.update({
+  id: '/korean-drama',
+  path: '/korean-drama',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LatestRoute = LatestRouteImport.update({
+  id: '/latest',
+  path: '/latest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModeratorRoute = ModeratorRouteImport.update({
+  id: '/moderator',
+  path: '/moderator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MoviesRoute = MoviesRouteImport.update({
+  id: '/movies',
+  path: '/movies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NollywoodRoute = NollywoodRouteImport.update({
+  id: '/nollywood',
+  path: '/nollywood',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShortsRoute = ShortsRouteImport.update({
+  id: '/shorts',
+  path: '/shorts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TopRatedRoute = TopRatedRouteImport.update({
+  id: '/top-rated',
+  path: '/top-rated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrendingRoute = TrendingRouteImport.update({
+  id: '/trending',
+  path: '/trending',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TvSeriesRoute = TvSeriesRouteImport.update({
+  id: '/tv-series',
+  path: '/tv-series',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UploadRoute = UploadRouteImport.update({
+  id: '/upload',
+  path: '/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WatchlistRoute = WatchlistRouteImport.update({
+  id: '/watchlist',
+  path: '/watchlist',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiYoutubeRoute = ApiYoutubeRouteImport.update({
@@ -288,14 +253,49 @@ const ApiYoutubeRoute = ApiYoutubeRouteImport.update({
   path: '/api/youtube',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WatchArchiveIdRoute = WatchArchiveIdRouteImport.update({
-  id: '/watch/archive/$id',
-  path: '/watch/archive/$id',
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
+} as any)
+const MovieIdRoute = MovieIdRouteImport.update({
+  id: '/movie/$id',
+  path: '/movie/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OmdbIdRoute = OmdbIdRouteImport.update({
+  id: '/omdb/$id',
+  path: '/omdb/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TmdbIdRoute = TmdbIdRouteImport.update({
+  id: '/tmdb/$id',
+  path: '/tmdb/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrailerIdRoute = TrailerIdRouteImport.update({
+  id: '/trailer/$id',
+  path: '/trailer/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WatchIdRoute = WatchIdRouteImport.update({
+  id: '/watch/$id',
+  path: '/watch/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MovieIdInfoRoute = MovieIdInfoRouteImport.update({
+  id: '/info',
+  path: '/info',
+  getParentRoute: () => MovieIdRoute,
 } as any)
 const MovieArchiveIdRoute = MovieArchiveIdRouteImport.update({
   id: '/movie/archive/$id',
   path: '/movie/archive/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WatchArchiveIdRoute = WatchArchiveIdRouteImport.update({
+  id: '/watch/archive/$id',
+  path: '/watch/archive/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -339,12 +339,13 @@ export interface FileRoutesByFullPath {
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
   '/api/youtube': typeof ApiYoutubeRoute
-  '/movie/$id': typeof MovieIdRoute
-  '/movie/$id/info': typeof MovieIdInfoRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/movie/$id/info': typeof MovieIdInfoRoute
   '/movie/archive/$id': typeof MovieArchiveIdRoute
   '/watch/archive/$id': typeof WatchArchiveIdRoute
 }
@@ -388,11 +389,13 @@ export interface FileRoutesByTo {
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
   '/api/youtube': typeof ApiYoutubeRoute
-  '/movie/$id': typeof MovieIdRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/movie/$id/info': typeof MovieIdInfoRoute
   '/movie/archive/$id': typeof MovieArchiveIdRoute
   '/watch/archive/$id': typeof WatchArchiveIdRoute
 }
@@ -437,11 +440,13 @@ export interface FileRoutesById {
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
   '/api/youtube': typeof ApiYoutubeRoute
-  '/movie/$id': typeof MovieIdRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/movie/$id/info': typeof MovieIdInfoRoute
   '/movie/archive/$id': typeof MovieArchiveIdRoute
   '/watch/archive/$id': typeof WatchArchiveIdRoute
 }
@@ -487,11 +492,13 @@ export interface FileRouteTypes {
     | '/upload'
     | '/watchlist'
     | '/api/youtube'
+    | '/auth/callback'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/movie/$id/info'
     | '/movie/archive/$id'
     | '/watch/archive/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -535,11 +542,13 @@ export interface FileRouteTypes {
     | '/upload'
     | '/watchlist'
     | '/api/youtube'
+    | '/auth/callback'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/movie/$id/info'
     | '/movie/archive/$id'
     | '/watch/archive/$id'
   id:
@@ -583,11 +592,13 @@ export interface FileRouteTypes {
     | '/upload'
     | '/watchlist'
     | '/api/youtube'
+    | '/auth/callback'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/movie/$id/info'
     | '/movie/archive/$id'
     | '/watch/archive/$id'
   fileRoutesById: FileRoutesById
@@ -632,8 +643,8 @@ export interface RootRouteChildren {
   UploadRoute: typeof UploadRoute
   WatchlistRoute: typeof WatchlistRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
-  MovieIdRoute: typeof MovieIdRoute
-  MovieIdInfoRoute: typeof MovieIdInfoRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  MovieIdRoute: typeof MovieIdRouteWithChildren
   OmdbIdRoute: typeof OmdbIdRoute
   TmdbIdRoute: typeof TmdbIdRoute
   TrailerIdRoute: typeof TrailerIdRoute
@@ -644,256 +655,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/watchlist': {
-      id: '/watchlist'
-      path: '/watchlist'
-      fullPath: '/watchlist'
-      preLoaderRoute: typeof WatchlistRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/upload': {
-      id: '/upload'
-      path: '/upload'
-      fullPath: '/upload'
-      preLoaderRoute: typeof UploadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tv-series': {
-      id: '/tv-series'
-      path: '/tv-series'
-      fullPath: '/tv-series'
-      preLoaderRoute: typeof TvSeriesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/trending': {
-      id: '/trending'
-      path: '/trending'
-      fullPath: '/trending'
-      preLoaderRoute: typeof TrendingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/top-rated': {
-      id: '/top-rated'
-      path: '/top-rated'
-      fullPath: '/top-rated'
-      preLoaderRoute: typeof TopRatedRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/support': {
-      id: '/support'
-      path: '/support'
-      fullPath: '/support'
-      preLoaderRoute: typeof SupportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sitemap.xml': {
-      id: '/sitemap.xml'
-      path: '/sitemap.xml'
-      fullPath: '/sitemap.xml'
-      preLoaderRoute: typeof SitemapDotxmlRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/shorts': {
-      id: '/shorts'
-      path: '/shorts'
-      fullPath: '/shorts'
-      preLoaderRoute: typeof ShortsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/search': {
-      id: '/search'
-      path: '/search'
-      fullPath: '/search'
-      preLoaderRoute: typeof SearchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/register': {
-      id: '/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof RegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/profile': {
-      id: '/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof ProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/nollywood': {
-      id: '/nollywood'
-      path: '/nollywood'
-      fullPath: '/nollywood'
-      preLoaderRoute: typeof NollywoodRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/movies': {
-      id: '/movies'
-      path: '/movies'
-      fullPath: '/movies'
-      preLoaderRoute: typeof MoviesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/moderator': {
-      id: '/moderator'
-      path: '/moderator'
-      fullPath: '/moderator'
-      preLoaderRoute: typeof ModeratorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/latest': {
-      id: '/latest'
-      path: '/latest'
-      fullPath: '/latest'
-      preLoaderRoute: typeof LatestRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/korean-drama': {
-      id: '/korean-drama'
-      path: '/korean-drama'
-      fullPath: '/korean-drama'
-      preLoaderRoute: typeof KoreanDramaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/hollywood': {
-      id: '/hollywood'
-      path: '/hollywood'
-      fullPath: '/hollywood'
-      preLoaderRoute: typeof HollywoodRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/history': {
-      id: '/history'
-      path: '/history'
-      fullPath: '/history'
-      preLoaderRoute: typeof HistoryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/genres': {
-      id: '/genres'
-      path: '/genres'
-      fullPath: '/genres'
-      preLoaderRoute: typeof GenresRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/forgot-password': {
-      id: '/forgot-password'
-      path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof ForgotPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/favorites': {
-      id: '/favorites'
-      path: '/favorites'
-      fullPath: '/favorites'
-      preLoaderRoute: typeof FavoritesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/faq': {
-      id: '/faq'
-      path: '/faq'
-      fullPath: '/faq'
-      preLoaderRoute: typeof FaqRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/downloads': {
-      id: '/downloads'
-      path: '/downloads'
-      fullPath: '/downloads'
-      preLoaderRoute: typeof DownloadsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dmca': {
-      id: '/dmca'
-      path: '/dmca'
-      fullPath: '/dmca'
-      preLoaderRoute: typeof DmcaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/countries': {
-      id: '/countries'
-      path: '/countries'
-      fullPath: '/countries'
-      preLoaderRoute: typeof CountriesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/contact': {
-      id: '/contact'
-      path: '/contact'
-      fullPath: '/contact'
-      preLoaderRoute: typeof ContactRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/coming-soon': {
-      id: '/coming-soon'
-      path: '/coming-soon'
-      fullPath: '/coming-soon'
-      preLoaderRoute: typeof ComingSoonRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/chinese-drama': {
-      id: '/chinese-drama'
-      path: '/chinese-drama'
-      fullPath: '/chinese-drama'
-      preLoaderRoute: typeof ChineseDramaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/bollywood': {
-      id: '/bollywood'
-      path: '/bollywood'
-      fullPath: '/bollywood'
-      preLoaderRoute: typeof BollywoodRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/anime': {
-      id: '/anime'
-      path: '/anime'
-      fullPath: '/anime'
-      preLoaderRoute: typeof AnimeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -903,53 +669,256 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/watch/$id': {
-      id: '/watch/$id'
-      path: '/watch/$id'
-      fullPath: '/watch/$id'
-      preLoaderRoute: typeof WatchIdRouteImport
+    '/anime': {
+      id: '/anime'
+      path: '/anime'
+      fullPath: '/anime'
+      preLoaderRoute: typeof AnimeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/trailer/$id': {
-      id: '/trailer/$id'
-      path: '/trailer/$id'
-      fullPath: '/trailer/$id'
-      preLoaderRoute: typeof TrailerIdRouteImport
+    '/bollywood': {
+      id: '/bollywood'
+      path: '/bollywood'
+      fullPath: '/bollywood'
+      preLoaderRoute: typeof BollywoodRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tmdb/$id': {
-      id: '/tmdb/$id'
-      path: '/tmdb/$id'
-      fullPath: '/tmdb/$id'
-      preLoaderRoute: typeof TmdbIdRouteImport
+    '/chinese-drama': {
+      id: '/chinese-drama'
+      path: '/chinese-drama'
+      fullPath: '/chinese-drama'
+      preLoaderRoute: typeof ChineseDramaRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/omdb/$id': {
-      id: '/omdb/$id'
-      path: '/omdb/$id'
-      fullPath: '/omdb/$id'
-      preLoaderRoute: typeof OmdbIdRouteImport
+    '/coming-soon': {
+      id: '/coming-soon'
+      path: '/coming-soon'
+      fullPath: '/coming-soon'
+      preLoaderRoute: typeof ComingSoonRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/movie/$id': {
-      id: '/movie/$id'
-      path: '/movie/$id'
-      fullPath: '/movie/$id'
-      preLoaderRoute: typeof MovieIdRouteImport
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/movie/$id/info': {
-      id: '/movie/$id/info'
-      path: '/movie/$id/info'
-      fullPath: '/movie/$id/info'
-      preLoaderRoute: typeof MovieIdInfoRouteImport
+    '/countries': {
+      id: '/countries'
+      path: '/countries'
+      fullPath: '/countries'
+      preLoaderRoute: typeof CountriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dmca': {
+      id: '/dmca'
+      path: '/dmca'
+      fullPath: '/dmca'
+      preLoaderRoute: typeof DmcaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/downloads': {
+      id: '/downloads'
+      path: '/downloads'
+      fullPath: '/downloads'
+      preLoaderRoute: typeof DownloadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/faq': {
+      id: '/faq'
+      path: '/faq'
+      fullPath: '/faq'
+      preLoaderRoute: typeof FaqRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/favorites': {
+      id: '/favorites'
+      path: '/favorites'
+      fullPath: '/favorites'
+      preLoaderRoute: typeof FavoritesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/genres': {
+      id: '/genres'
+      path: '/genres'
+      fullPath: '/genres'
+      preLoaderRoute: typeof GenresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history': {
+      id: '/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof HistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hollywood': {
+      id: '/hollywood'
+      path: '/hollywood'
+      fullPath: '/hollywood'
+      preLoaderRoute: typeof HollywoodRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/korean-drama': {
+      id: '/korean-drama'
+      path: '/korean-drama'
+      fullPath: '/korean-drama'
+      preLoaderRoute: typeof KoreanDramaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/latest': {
+      id: '/latest'
+      path: '/latest'
+      fullPath: '/latest'
+      preLoaderRoute: typeof LatestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/moderator': {
+      id: '/moderator'
+      path: '/moderator'
+      fullPath: '/moderator'
+      preLoaderRoute: typeof ModeratorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/movies': {
+      id: '/movies'
+      path: '/movies'
+      fullPath: '/movies'
+      preLoaderRoute: typeof MoviesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/nollywood': {
+      id: '/nollywood'
+      path: '/nollywood'
+      fullPath: '/nollywood'
+      preLoaderRoute: typeof NollywoodRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shorts': {
+      id: '/shorts'
+      path: '/shorts'
+      fullPath: '/shorts'
+      preLoaderRoute: typeof ShortsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/top-rated': {
+      id: '/top-rated'
+      path: '/top-rated'
+      fullPath: '/top-rated'
+      preLoaderRoute: typeof TopRatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trending': {
+      id: '/trending'
+      path: '/trending'
+      fullPath: '/trending'
+      preLoaderRoute: typeof TrendingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tv-series': {
+      id: '/tv-series'
+      path: '/tv-series'
+      fullPath: '/tv-series'
+      preLoaderRoute: typeof TvSeriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/upload': {
+      id: '/upload'
+      path: '/upload'
+      fullPath: '/upload'
+      preLoaderRoute: typeof UploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/watchlist': {
+      id: '/watchlist'
+      path: '/watchlist'
+      fullPath: '/watchlist'
+      preLoaderRoute: typeof WatchlistRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/youtube': {
@@ -959,12 +928,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiYoutubeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/watch/archive/$id': {
-      id: '/watch/archive/$id'
-      path: '/watch/archive/$id'
-      fullPath: '/watch/archive/$id'
-      preLoaderRoute: typeof WatchArchiveIdRouteImport
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/movie/$id': {
+      id: '/movie/$id'
+      path: '/movie/$id'
+      fullPath: '/movie/$id'
+      preLoaderRoute: typeof MovieIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/omdb/$id': {
+      id: '/omdb/$id'
+      path: '/omdb/$id'
+      fullPath: '/omdb/$id'
+      preLoaderRoute: typeof OmdbIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tmdb/$id': {
+      id: '/tmdb/$id'
+      path: '/tmdb/$id'
+      fullPath: '/tmdb/$id'
+      preLoaderRoute: typeof TmdbIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trailer/$id': {
+      id: '/trailer/$id'
+      path: '/trailer/$id'
+      fullPath: '/trailer/$id'
+      preLoaderRoute: typeof TrailerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/watch/$id': {
+      id: '/watch/$id'
+      path: '/watch/$id'
+      fullPath: '/watch/$id'
+      preLoaderRoute: typeof WatchIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/movie/$id/info': {
+      id: '/movie/$id/info'
+      path: '/info'
+      fullPath: '/movie/$id/info'
+      preLoaderRoute: typeof MovieIdInfoRouteImport
+      parentRoute: typeof MovieIdRoute
     }
     '/movie/archive/$id': {
       id: '/movie/archive/$id'
@@ -973,8 +984,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MovieArchiveIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/watch/archive/$id': {
+      id: '/watch/archive/$id'
+      path: '/watch/archive/$id'
+      fullPath: '/watch/archive/$id'
+      preLoaderRoute: typeof WatchArchiveIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
+
+interface MovieIdRouteChildren {
+  MovieIdInfoRoute: typeof MovieIdInfoRoute
+}
+
+const MovieIdRouteChildren: MovieIdRouteChildren = {
+  MovieIdInfoRoute: MovieIdInfoRoute,
+}
+
+const MovieIdRouteWithChildren =
+  MovieIdRoute._addFileChildren(MovieIdRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -997,7 +1026,6 @@ const rootRouteChildren: RootRouteChildren = {
   KoreanDramaRoute: KoreanDramaRoute,
   LatestRoute: LatestRoute,
   LoginRoute: LoginRoute,
-  AuthCallbackRoute,
   ModeratorRoute: ModeratorRoute,
   MoviesRoute: MoviesRoute,
   NollywoodRoute: NollywoodRoute,
@@ -1017,8 +1045,8 @@ const rootRouteChildren: RootRouteChildren = {
   UploadRoute: UploadRoute,
   WatchlistRoute: WatchlistRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
-  MovieIdRoute: MovieIdRoute,
-  MovieIdInfoRoute: MovieIdInfoRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
+  MovieIdRoute: MovieIdRouteWithChildren,
   OmdbIdRoute: OmdbIdRoute,
   TmdbIdRoute: TmdbIdRoute,
   TrailerIdRoute: TrailerIdRoute,

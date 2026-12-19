@@ -1,198 +1,289 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { z } from "zod";
 import { AppShell } from "@/components/layout/AppShell";
-import { MovieGrid } from "@/components/movies/MovieGrid";
+import { Logo } from "@/components/brand/Logo";
 import { TmdbCard } from "@/components/movies/TmdbCard";
-import { useAllMovies, useUploadedByTmdb } from "@/lib/movies";
-import { useTmdbSearch, TMDB_ENABLED, type TmdbItem } from "@/lib/tmdb";
-import { useOmdbSearch, omdbPoster } from "@/lib/omdb";
-import { Input } from "@/components/ui/input";
-import { Search as SearchIcon, X, Loader2, Play } from "lucide-react";
-import { ARCHIVE_MOVIES, searchArchiveMovies } from "@/lib/archive-movies";
-
-const searchSchema = z.object({ q: z.string().optional().catch("") });
+import { useAllMovies } from "@/lib/movies";
+import {
+  TMDB_ENABLED,
+  useTmdbSearch,
+  useTmdbPopular,
+  tmdbPoster,
+  type TmdbItem,
+} from "@/lib/tmdb";
+import { Search as SearchIcon, Clock, Trash2, Bell, X, Flame } from "lucide-react";
 
 export const Route = createFileRoute("/search")({
-  validateSearch: searchSchema,
   head: () => ({
     meta: [
       { title: "Search — D4MOVIES" },
-      { name: "description", content: "Instant search across movies, TV series and anime from our library and TMDb." },
-      { property: "og:title", content: "Search — D4MOVIES" },
-      { property: "og:description", content: "Instant realtime search across D4MOVIES and TMDb." },
+      { name: "description", content: "Search movies, TV series and anime on D4MOVIES." },
     ],
   }),
   component: SearchPage,
 });
 
+const RECENT_KEY = "d4_recent_searches_v1";
+
+type Recent = { q: string; poster?: string | null };
+
+function loadRecent(): Recent[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]") as Recent[];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecent(list: Recent[]) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 10)));
+  } catch {
+    /* ignore */
+  }
+}
+
 function SearchPage() {
-  const { q } = Route.useSearch();
-  const all = useAllMovies();
-  const uploaded = useUploadedByTmdb();
-  const [query, setQuery] = useState(q ?? "");
-  const [debounced, setDebounced] = useState(query);
+  const [q, setQ] = useState("");
+  const [recent, setRecent] = useState<Recent[]>([]);
+  const nav = useNavigate();
+  const movies = useAllMovies();
+  const tmdb = useTmdbSearch(q.trim());
+  const popular = useTmdbPopular();
 
-  useEffect(() => { setQuery(q ?? ""); }, [q]);
   useEffect(() => {
-    // Faster debounce for snappier feel
-    const t = setTimeout(() => setDebounced(query.trim()), 120);
-    return () => clearTimeout(t);
-  }, [query]);
+    setRecent(loadRecent());
+  }, []);
 
-  const tmdb = useTmdbSearch(debounced);
-  const omdbQ = useOmdbSearch(debounced);
+  const hasQuery = q.trim().length >= 1;
 
-  // Uploaded library results (fast, in-memory)
-  const libResults = useMemo(() => {
-    const t = debounced.toLowerCase();
-    if (!t) return [];
-    return all.filter((m) =>
-      m.title.toLowerCase().includes(t) ||
-      (m.originalTitle ?? "").toLowerCase().includes(t) ||
-      m.description.toLowerCase().includes(t) ||
-      m.genres.some((g) => g.toLowerCase().includes(t)) ||
-      m.country.toLowerCase().includes(t) ||
-      m.cast.some((c) => c.toLowerCase().includes(t)),
-    );
-  }, [all, debounced]);
+  const libHits = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return [];
+    return movies
+      .filter(
+        (m) =>
+          m.title.toLowerCase().includes(s) ||
+          m.genres.some((g) => g.toLowerCase().includes(s)) ||
+          m.cast?.some((c) => c.toLowerCase().includes(s)),
+      )
+      .slice(0, 24);
+  }, [movies, q]);
 
-  // Free full movies (archive.org) — always open in-app player, not trailer
-  const archiveResults = useMemo(() => searchArchiveMovies(debounced), [debounced]);
+  const tmdbHits = (tmdb.data ?? []).slice(0, 30);
 
-  // TMDb results — deduped by id, exclude those we already have uploaded
-  const tmdbResults = useMemo(() => {
-    const seen = new Set<number>();
-    const out: TmdbItem[] = [];
-    for (const it of tmdb.data ?? []) {
-      if (it.media_type !== "movie" && it.media_type !== "tv") continue;
-      if (uploaded.has(it.id)) continue;
-      if (seen.has(it.id)) continue;
-      seen.add(it.id);
-      out.push(it);
-    }
-    return out;
-  }, [tmdb.data, uploaded]);
+  const pushRecent = (term: string, poster?: string | null) => {
+    const t = term.trim();
+    if (!t) return;
+    const next = [{ q: t, poster }, ...recent.filter((r) => r.q.toLowerCase() !== t.toLowerCase())].slice(0, 8);
+    setRecent(next);
+    saveRecent(next);
+  };
 
-  const hasQuery = debounced.length > 0;
+  const clearRecent = () => {
+    setRecent([]);
+    saveRecent([]);
+  };
+
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (q.trim()) pushRecent(q.trim(), tmdbHits[0]?.poster_path ? tmdbPoster(tmdbHits[0].poster_path, "w185") : null);
+  };
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-4 md:px-6 pt-24 md:pt-28">
-        <div className="glass-strong rounded-2xl flex items-center gap-2 px-3 md:px-4 py-2 md:py-2.5 shadow-2xl ring-1 ring-white/10">
-          <SearchIcon className="size-5 text-muted-foreground shrink-0" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search movies, TV series, anime…"
-            className="border-0 bg-transparent focus-visible:ring-0 text-base h-11"
-            autoFocus
-          />
-          {tmdb.isFetching && hasQuery && (
-            <Loader2 className="size-4 text-muted-foreground animate-spin shrink-0" />
-          )}
-          {query && (
-            <button
-              onClick={() => setQuery("")}
-              aria-label="Clear"
-              className="rounded-full p-1.5 hover:bg-white/10 shrink-0"
-            >
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
-        {!hasQuery && (
-          <p className="text-center text-xs md:text-sm text-muted-foreground mt-4">
-            Start typing to see instant results.
-          </p>
-        )}
-      </div>
-
-      {hasQuery && archiveResults.length > 0 && (
-        <div className="mx-auto max-w-7xl px-4 md:px-6 mt-8">
-          <h2 className="text-base md:text-lg font-bold mb-3">
-            Full movies · free to play{" "}
-            <span className="text-muted-foreground text-xs md:text-sm font-normal">· {archiveResults.length}</span>
-          </h2>
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 md:gap-4">
-            {archiveResults.map((m) => (
-              <Link
-                key={m.id}
-                to="/movie/archive/$id"
-                params={{ id: m.id }}
-                className="group relative block hover-lift"
-              >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
-                  <img src={m.poster} alt={m.title} loading="lazy" className="h-full w-full object-cover" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-                  <div className="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="grid place-items-center size-12 rounded-full bg-primary/90 text-primary-foreground">
-                      <Play className="size-5 fill-current" />
-                    </div>
-                  </div>
-                  <div className="absolute top-2 left-2">
-                    <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-emerald-500 text-black">Play movie</span>
-                  </div>
-                  <div className="absolute bottom-0 inset-x-0 p-2">
-                    <h3 className="text-[11px] md:text-sm font-semibold line-clamp-2">{m.title}</h3>
-                    <p className="text-[10px] text-muted-foreground">{m.year}</p>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {hasQuery && libResults.length > 0 && (
-        <div className="mt-8">
-          <div className="mx-auto max-w-7xl px-4 md:px-6 mb-2">
-            <h2 className="text-base md:text-lg font-bold">
-              Available now <span className="text-muted-foreground text-xs md:text-sm font-normal">· {libResults.length}</span>
-            </h2>
-          </div>
-          <MovieGrid movies={libResults} />
-        </div>
-      )}
-
-      {hasQuery && TMDB_ENABLED && (
-        <div className="mx-auto max-w-7xl px-4 md:px-6 mt-8">
-          <h2 className="text-base md:text-lg font-bold mb-3">
-            Trailers & More <span className="text-muted-foreground text-xs md:text-sm font-normal">· {tmdbResults.length}</span>
-          </h2>
-          {tmdbResults.length === 0 && !tmdb.isFetching && libResults.length === 0 ? (
-            <div className="text-sm text-muted-foreground">No matches found.</div>
-          ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5 md:gap-4">
-              {tmdbResults.map((it) => (
-                <TmdbCard key={`${it.media_type}-${it.id}`} item={it} />
-              ))}
+      <div className="relative min-h-[100dvh] pb-28">
+        {/* Hero banner like mock */}
+        <div className="relative overflow-hidden">
+          <div className="absolute inset-0">
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(ellipse at 70% 15%, rgba(0,120,60,0.4) 0%, transparent 55%), radial-gradient(ellipse at 20% 80%, rgba(0,40,20,0.5) 0%, transparent 50%), linear-gradient(180deg, #0b1210 0%, #050707 100%)",
+              }}
+            />
+            {/* Collage feel */}
+            <div className="absolute inset-0 opacity-40 mix-blend-lighten pointer-events-none">
+              <div className="absolute -right-4 top-0 w-[55%] h-full bg-gradient-to-l from-primary/20 to-transparent" />
             </div>
-          )}
-        </div>
-      )}
+          </div>
 
-      <div className="h-16" />
-    
-      {hasQuery && (omdbQ.data?.length ?? 0) > 0 && (
-        <div className="mx-auto max-w-7xl px-4 md:px-6 mt-8 mb-10">
-          <h2 className="text-base md:text-lg font-bold mb-3">
-            More results <span className="text-muted-foreground text-xs md:text-sm font-normal">· OMDb · {omdbQ.data!.length}</span>
-          </h2>
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
-            {omdbQ.data!.map((item) => (
-              <Link key={item.imdbID} to="/omdb/$id" params={{ id: item.imdbID }} className="group block">
-                <div className="aspect-[2/3] overflow-hidden rounded-xl border border-border/60 bg-muted">
-                  <img src={omdbPoster(item.Poster)} alt={item.Title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
-                </div>
-                <p className="mt-1 text-xs font-medium line-clamp-2">{item.Title}</p>
-                <p className="text-[10px] text-muted-foreground">{item.Year}</p>
-              </Link>
-            ))}
+          <div className="relative z-10 px-4 pt-3 pb-6">
+            <div className="flex items-center justify-between mb-5">
+              <Logo size={48} className="max-h-10" />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="relative size-9 rounded-full bg-white/10 grid place-items-center border border-white/10"
+                  aria-label="Notifications"
+                >
+                  <Bell className="size-4" />
+                  <span className="absolute -top-0.5 -right-0.5 size-4 rounded-full bg-red-500 text-[9px] font-bold grid place-items-center">
+                    3
+                  </span>
+                </button>
+                <Link
+                  to="/profile"
+                  className="size-9 rounded-full bg-white/10 grid place-items-center border border-white/10 overflow-hidden"
+                >
+                  <span className="text-xs font-bold text-primary">D4</span>
+                </Link>
+              </div>
+            </div>
+
+            <h1 className="text-center text-2xl sm:text-3xl font-bold leading-tight">
+              Search Your Favourite
+              <br />
+              <span className="text-gradient-emerald">Movies & TV Shows</span>
+            </h1>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              Find any movie, TV series, or anime instantly…
+            </p>
+
+            <form onSubmit={onSubmit} className="mt-5 relative">
+              <div className="flex items-center gap-2 rounded-full border border-primary/50 bg-black/50 backdrop-blur-md pl-4 pr-1.5 py-1.5 shadow-[0_0_24px_-6px_rgba(0,200,83,0.45)]">
+                <SearchIcon className="size-4 text-muted-foreground shrink-0" />
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Search movies, TV series, anime…"
+                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 min-w-0"
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  className="size-10 rounded-full bg-primary text-primary-foreground grid place-items-center shrink-0 glow-emerald"
+                  aria-label="Search"
+                >
+                  <SearchIcon className="size-4" />
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-      )}
 
+        <div className="px-4 mt-2 space-y-6">
+          {/* Recent */}
+          {!hasQuery && recent.length > 0 && (
+            <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center gap-1.5 text-sm font-semibold">
+                  <Clock className="size-3.5 text-muted-foreground" />
+                  Recent Searches
+                </div>
+                <button
+                  type="button"
+                  onClick={clearRecent}
+                  className="text-[11px] text-primary flex items-center gap-1"
+                >
+                  Clear All <Trash2 className="size-3" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {recent.map((r) => (
+                  <button
+                    key={r.q}
+                    type="button"
+                    onClick={() => setQ(r.q)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 pl-1.5 pr-2 py-1 text-xs"
+                  >
+                    {r.poster ? (
+                      <img src={r.poster} alt="" className="size-6 rounded-md object-cover" />
+                    ) : (
+                      <span className="size-6 rounded-md bg-primary/20 grid place-items-center text-[10px] font-bold text-primary">
+                        {r.q[0]?.toUpperCase()}
+                      </span>
+                    )}
+                    <span className="max-w-[7rem] truncate">{r.q}</span>
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const next = recent.filter((x) => x.q !== r.q);
+                        setRecent(next);
+                        saveRecent(next);
+                      }}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Results */}
+          {hasQuery && (
+            <section>
+              <h2 className="text-base font-bold mb-3">
+                Results{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  · {libHits.length + tmdbHits.length}
+                </span>
+              </h2>
+              {libHits.length > 0 && (
+                <div className="mb-4">
+                  <p className="text-[11px] text-primary mb-2 font-medium">On D4MOVIES</p>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                    {libHits.map((m) => (
+                      <Link key={m.id} to="/movie/$id" params={{ id: m.id }} className="block" onClick={() => pushRecent(m.title, m.poster)}>
+                        <div className="aspect-[2/3] rounded-xl overflow-hidden bg-muted ring-1 ring-white/5">
+                          <img src={m.poster} alt="" className="h-full w-full object-cover" />
+                        </div>
+                        <p className="mt-1 text-[11px] font-medium line-clamp-2">{m.title}</p>
+                        <p className="text-[10px] text-muted-foreground">{m.year}</p>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {TMDB_ENABLED && (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                  {tmdbHits.map((it) => (
+                    <TmdbCard key={`${it.media_type}-${it.id}`} item={it} size="sm" fill />
+                  ))}
+                  {tmdb.isFetching &&
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <div key={i} className="aspect-[2/3] rounded-xl bg-white/5 animate-pulse" />
+                    ))}
+                </div>
+              )}
+              {!tmdb.isFetching && libHits.length === 0 && tmdbHits.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-8">No matches found.</p>
+              )}
+            </section>
+          )}
+
+          {/* Popular when idle */}
+          {!hasQuery && (
+            <section>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-base font-bold flex items-center gap-1.5">
+                  <Flame className="size-4 text-orange-400" /> Popular Movies
+                </h2>
+                <Link to="/trending" className="text-xs text-primary font-medium">
+                  See All →
+                </Link>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                {(popular.data ?? []).slice(0, 12).map((it) => (
+                  <div key={it.id} className="min-w-0">
+                    <TmdbCard item={it} size="sm" fill />
+                    {it.vote_average > 0 && (
+                      <p className="mt-0.5 text-[10px] text-primary flex items-center gap-0.5 px-0.5">
+                        ★ {it.vote_average.toFixed(1)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
     </AppShell>
   );
 }

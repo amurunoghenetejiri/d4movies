@@ -14,7 +14,7 @@ import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, downloadFromUrl, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import {
   useComments,
@@ -40,6 +40,17 @@ export const Route = createFileRoute("/movie/$id")({
     links: [{ rel: "canonical", href: `/movie/${params.id}` }],
   }),
   component: Details,
+  errorComponent: ({ error }) => (
+    <AppShell immersive>
+      <div className="px-4 pt-16 text-center">
+        <p className="text-sm text-muted-foreground">Could not open this title.</p>
+        <p className="mt-1 text-xs text-red-400/80 break-all">{String((error as Error)?.message || error)}</p>
+        <Link to="/" className="mt-4 inline-flex rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">
+          Home
+        </Link>
+      </div>
+    </AppShell>
+  ),
 });
 
 
@@ -134,6 +145,11 @@ function MovieWatchLayout({
   const [showTrailer, setShowTrailer] = useState(false);
   const [season, setSeason] = useState<number | "all">("all");
   const [activeUrl, setActiveUrl] = useState(() => sources[0]?.url || m.movieUrl || "");
+  useEffect(() => {
+    if (!activeUrl && (sources[0]?.url || m.movieUrl)) {
+      setActiveUrl(sources[0]?.url || m.movieUrl || "");
+    }
+  }, [sources, m.movieUrl, activeUrl]);
   const playUrl = activeUrl || sources[0]?.url || m.movieUrl || "";
   const seasons = Array.from(
     new Set(sources.map((s) => s.season).filter((s): s is number => s != null && s > 0)),
