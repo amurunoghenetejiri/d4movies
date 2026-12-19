@@ -16,7 +16,7 @@ export function HeroCarousel({ movies }: { movies: Movie[] }) {
   const m = movies[i] ?? movies[0];
 
   return (
-    <section className="relative w-full overflow-hidden rounded-none md:rounded-b-2xl -mt-11 md:-mt-12">
+    <section className="relative w-full overflow-hidden rounded-none md:rounded-b-2xl -mt-10 md:-mt-11">
       <div className="relative aspect-[9/14] sm:aspect-[16/11] md:aspect-[21/9] max-h-[62vh] md:max-h-[70vh] min-h-[360px] sm:min-h-[400px] w-full">
         {movies.map((mv, idx) => (
           <div
@@ -52,7 +52,7 @@ export function HeroCarousel({ movies }: { movies: Movie[] }) {
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button asChild size="sm" className="rounded-full h-9 px-4 glow-emerald text-sm">
-                <Link to="/movie/$id" params={{ id: m.id }}>
+                <Link to="/watch/$id" params={{ id: m.id }}>
                   <Play className="size-3.5 fill-current" /> Watch
                 </Link>
               </Button>

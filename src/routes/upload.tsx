@@ -12,7 +12,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { UploadCloud, X, RefreshCw, Loader2, CheckCircle2, Search as SearchIcon, Film, Pause, Play, Link2, Lightbulb, Flame } from "lucide-react";
-import { useTmdbSearch, useTmdbDetail, tmdbPoster, tmdbBackdrop, tmdbYouTubeKey, extractCrew, type TmdbItem } from "@/lib/tmdb";
+import { useTmdbSearch, useTmdbDetail, useTmdbPopular, tmdbPoster, tmdbBackdrop, tmdbYouTubeKey, extractCrew, type TmdbItem } from "@/lib/tmdb";
 import { uploadManager, useUploadManager, formatBytes, formatEta } from "@/lib/upload-manager";
 import { useUploadedByTmdb } from "@/lib/movies";
 import type { BucketName } from "@/lib/uploads";
@@ -74,6 +74,7 @@ function UploadPage() {
   const [writers, setWriters] = useState<string[]>([]);
   const [imdbRating, setImdbRating] = useState(0);
   const uploadedTmdb = useUploadedByTmdb();
+  const popular = useTmdbPopular();
   const [submitting, setSubmitting] = useState(false);
 
   const [slots, setSlots] = useState<Record<SlotKey, Slot>>({
@@ -370,53 +371,80 @@ function UploadPage() {
               </button>
             </div>
             {searchOpen && debounced.length >= 2 && results.length > 0 && (
-              <div className="mt-3 rounded-2xl border border-primary/20 bg-black/80 backdrop-blur-xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.9)] overflow-hidden max-h-[min(52vh,420px)] overflow-y-auto">
-                <div className="px-3 py-2 border-b border-white/10 text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">
-                  Matching titles · {results.length}
+              <div className="mt-3 rounded-2xl border border-primary/30 bg-black/70 backdrop-blur-xl p-3 shadow-[0_0_40px_-12px_rgba(0,200,83,0.35)] max-h-[min(58vh,480px)] overflow-y-auto">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+                    Matching titles · {results.length}
+                  </p>
                 </div>
-                {results.map((r) => {
-                  const t = r.title ?? (r as unknown as { name?: string }).name ?? "Untitled";
-                  const date = r.release_date ?? r.first_air_date ?? "";
-                  const year = date.slice(0, 4) || "—";
-                  return (
-                    <button
-                      key={`${r.media_type}-${r.id}`}
-                      type="button"
-                      onClick={() => pickResult(r)}
-                      data-listed={uploadedTmdb.has(r.id) ? "1" : "0"}
-                      className="w-full flex gap-3 items-center px-3 py-2.5 hover:bg-primary/10 text-left border-b border-white/5 last:border-0 transition-colors"
-                    >
-                      <div className="relative shrink-0">
-                        <img
-                          src={tmdbPoster(r.poster_path, "w185")}
-                          alt=""
-                          className="w-12 h-[4.5rem] object-cover rounded-lg ring-1 ring-white/10"
-                        />
-                        {r.vote_average > 0 && (
-                          <span className="absolute -bottom-1 -right-1 text-[9px] font-bold rounded bg-black/80 text-primary px-1 py-0.5 ring-1 ring-primary/30">
-                            ★ {r.vote_average.toFixed(1)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold truncate flex items-center gap-2">
-                          <span className="truncate">{t}</span>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                  {results.map((r) => {
+                    const t = r.title ?? (r as unknown as { name?: string }).name ?? "Untitled";
+                    const date = r.release_date ?? r.first_air_date ?? "";
+                    const year = date.slice(0, 4) || "";
+                    return (
+                      <button
+                        key={`${r.media_type}-${r.id}`}
+                        type="button"
+                        onClick={() => pickResult(r)}
+                        className="group text-left"
+                      >
+                        <div className="relative aspect-[2/3] overflow-hidden rounded-xl ring-1 ring-primary/20 bg-muted">
+                          <img
+                            src={tmdbPoster(r.poster_path, "w342")}
+                            alt=""
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+                          {r.vote_average > 0 && (
+                            <span className="absolute left-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                              ★ {r.vote_average.toFixed(1)}
+                            </span>
+                          )}
                           {uploadedTmdb.has(r.id) && (
-                            <span className="shrink-0 text-[10px] rounded-full bg-primary text-primary-foreground px-1.5 py-0.5">
+                            <span className="absolute right-1.5 top-1.5 rounded-md bg-primary px-1.5 py-0.5 text-[9px] font-bold text-primary-foreground">
                               On site
                             </span>
                           )}
+                          <div className="absolute bottom-0 inset-x-0 p-1.5">
+                            <p className="text-[11px] font-semibold text-white line-clamp-2 leading-snug">{t}</p>
+                            <p className="text-[10px] text-white/70">
+                              {r.media_type === "tv" ? "TV" : "Movie"}{year ? ` · ${year}` : ""}
+                            </p>
+                          </div>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground flex items-center gap-1.5">
-                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
-                            {r.media_type === "tv" ? "TV" : "Movie"}
-                          </span>
-                          <span>{year}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Idle: latest / popular posters to pick */}
+            {debounced.length < 2 && !externalRef && (popular.data?.length ?? 0) > 0 && (
+              <div className="mt-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-sm font-semibold text-primary">Latest & popular to add</p>
+                  <span className="text-[10px] text-muted-foreground">Tap a poster</span>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-[42vh] overflow-y-auto pr-0.5">
+                  {(popular.data ?? []).slice(0, 16).map((r) => {
+                    const t = r.title ?? (r as any).name ?? "Untitled";
+                    const year = (r.release_date || r.first_air_date || "").slice(0, 4);
+                    return (
+                      <button key={r.id} type="button" onClick={() => pickResult({ ...r, media_type: r.media_type || "movie" })} className="group text-left">
+                        <div className="relative aspect-[2/3] overflow-hidden rounded-xl ring-1 ring-white/10 bg-muted">
+                          <img src={tmdbPoster(r.poster_path, "w342")} alt="" className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
+                          <div className="absolute bottom-0 inset-x-0 p-1.5">
+                            <p className="text-[11px] font-semibold text-white line-clamp-2">{t}</p>
+                            {year && <p className="text-[10px] text-white/70">{year}</p>}
+                          </div>
                         </div>
-                      </div>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

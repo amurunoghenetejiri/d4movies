@@ -14,7 +14,7 @@ export function AppShell({
   return (
     <div className="min-h-screen flex flex-col">
       {!immersive && <Navbar />}
-      <main className={`flex-1 ${immersive ? "pb-24" : "pb-28 pt-11 md:pt-12"}`}>
+      <main className={`flex-1 ${immersive ? "pb-24" : "pb-28 pt-10 md:pt-11"}`}>
         {children}
       </main>
     </div>

@@ -201,7 +201,7 @@ function MovieWatchLayout({
   return (
     <div className="pb-6 max-w-3xl mx-auto w-full overflow-x-hidden bg-background min-h-screen">
             <CustomVideoPlayer
-        src={playUrl || null}
+        src={playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
         onBack={() => {

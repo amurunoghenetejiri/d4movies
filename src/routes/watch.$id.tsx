@@ -369,15 +369,13 @@ function Watch() {
             </div>
           )}
 
-          <div className={`absolute inset-x-0 top-0 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:p-6 flex items-center justify-between transition-opacity duration-500 ${showUI ? "opacity-100" : "opacity-0"}`}>
-            <div className="flex items-center gap-2 md:gap-3 min-w-0">
-              <Button size="icon" variant="ghost" className="rounded-full shrink-0 bg-black/40 backdrop-blur-sm" onClick={() => nav({ to: "/movie/$id", params: { id: m.id } })} aria-label="Back"><ArrowLeft /></Button>
-              <div className="min-w-0">
-                <div className="text-[9px] md:text-sm text-muted-foreground">Now playing</div>
-                <div className="font-semibold text-sm md:text-base truncate">{m.title}</div>
-              </div>
+          <div className={`absolute inset-x-0 top-0 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:p-6 flex items-center gap-2 transition-opacity duration-500 ${showUI ? "opacity-100" : "opacity-0"}`}>
+            <Button size="icon" variant="ghost" className="rounded-full shrink-0 bg-black/40 backdrop-blur-sm" onClick={() => nav({ to: "/movie/$id", params: { id: m.id } })} aria-label="Back"><ArrowLeft /></Button>
+            <div className="flex-1 min-w-0 text-center px-2">
+              <div className="text-[9px] md:text-xs text-white/60">Now playing</div>
+              <div className="font-semibold text-sm md:text-lg truncate text-white drop-shadow">{m.title}</div>
             </div>
-            <Logo size={56} />
+            <Logo size={56} className="shrink-0 opacity-90" />
           </div>
 
           {!playing && m.movieUrl && (

@@ -59,12 +59,12 @@ export function Navbar() {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 border-b ${scrolled ? "bg-black/40 backdrop-blur-md border-white/10" : "bg-gradient-to-b from-black/50 via-black/15 to-transparent border-transparent backdrop-blur-[2px]"}`}
+        className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 border-b ${scrolled ? "bg-black/45 backdrop-blur-md border-white/10" : "bg-gradient-to-b from-black/35 via-black/5 to-transparent border-transparent"}`}
       >
-        <div className="mx-auto flex h-11 md:h-12 max-w-7xl items-center justify-between gap-3 px-3 md:px-6">
+        <div className="mx-auto flex h-10 md:h-11 max-w-7xl items-center justify-between gap-2 px-2.5 md:px-5">
           <Link to="/" className="flex items-center gap-2 shrink-0">
-            <Logo size={87} className="md:hidden" />
-            <Logo size={140} className="hidden md:flex" />
+            <Logo size={72} className="md:hidden max-h-8" />
+            <Logo size={110} className="hidden md:flex max-h-9" />
           </Link>
 
           <nav className="hidden lg:flex items-center gap-1">
