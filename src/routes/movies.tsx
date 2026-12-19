@@ -19,6 +19,15 @@ export const Route = createFileRoute("/movies")({
     ],
   }),
   component: MoviesPage,
+  errorComponent: ({ error }) => (
+    <AppShell>
+      <div className="px-4 pt-10 text-center">
+        <p className="text-sm text-muted-foreground">Could not load movies.</p>
+        <p className="mt-1 text-xs text-red-400/80 break-all">{String((error as Error)?.message || error)}</p>
+        <Link to="/" className="mt-4 inline-flex rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">Home</Link>
+      </div>
+    </AppShell>
+  ),
 });
 
 function MoviesPage() {
@@ -57,11 +66,14 @@ function MoviesPage() {
     const seen = new Set<number>();
     const out = [] as { id: number; title: string; poster_path: string | null; vote_average: number; release_date?: string; overview: string; backdrop_path: string | null }[];
     for (const p of pages) {
-      for (const it of p.results as any[]) {
+      for (const it of (p?.results as any[]) || []) {
+        if (!it || it.id == null) continue;
         if (seen.has(it.id)) continue;
-        if (uploadedByTmdb.has(it.id)) continue; // dedupe uploads
+        try {
+          if (uploadedByTmdb.has(it.id)) continue;
+        } catch { /* ignore */ }
         seen.add(it.id);
-        out.push(it);
+        out.push({ ...it, media_type: it.media_type || "movie" });
       }
     }
     if (!debounced) return out;

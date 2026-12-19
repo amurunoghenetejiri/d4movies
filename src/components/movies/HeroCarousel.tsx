@@ -16,8 +16,8 @@ export function HeroCarousel({ movies }: { movies: Movie[] }) {
   const m = movies[i] ?? movies[0];
 
   return (
-    <section className="relative w-full overflow-hidden rounded-none md:rounded-b-2xl -mt-14 md:-mt-16">
-      <div className="relative aspect-[16/11] sm:aspect-[16/9] md:aspect-[21/9] max-h-[48vh] md:max-h-[56vh] min-h-[280px] w-full">
+    <section className="relative w-full overflow-hidden rounded-none md:rounded-b-2xl -mt-11 md:-mt-12">
+      <div className="relative aspect-[9/14] sm:aspect-[16/11] md:aspect-[21/9] max-h-[62vh] md:max-h-[70vh] min-h-[360px] sm:min-h-[400px] w-full">
         {movies.map((mv, idx) => (
           <div
             key={mv.id}

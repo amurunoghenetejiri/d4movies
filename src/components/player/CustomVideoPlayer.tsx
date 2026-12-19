@@ -1,34 +1,44 @@
-import { useEffect, useRef, useState, useCallback } from "react";
-import { ArrowLeft, Play, Pause, Maximize, Minimize } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Maximize, Minimize, Pause, Play, Volume2, VolumeX, RotateCcw,
+} from "lucide-react";
 
 type Props = {
-  src?: string | null;
+  src: string;
   poster?: string;
   title?: string;
-  onBack?: () => void;
   className?: string;
+  onBack?: () => void;
 };
 
 /**
- * Branded player: volume (right swipe vertical), brightness (left),
- * double-tap ±10s, no pinch-zoom, no native chrome menu.
+ * Player restored from pre-redesign watch page (commit d945ca08):
+ * - left vertical swipe = brightness
+ * - right vertical swipe = volume
+ * - horizontal swipe = seek
+ * - double-tap left/right = ±10s with flash
+ * - long-press = 2x speed
+ * Keeps branded volume/brightness bars.
  */
-export function CustomVideoPlayer({ src, poster, title, onBack, className }: Props) {
+export function CustomVideoPlayer({ src, poster, title, className, onBack }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [brightness, setBrightness] = useState(1);
+  const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
+  const [brightness, setBrightness] = useState(1);
   const [showUI, setShowUI] = useState(true);
-  const [hint, setHint] = useState<string | null>(null);
-  const [volHud, setVolHud] = useState<number | null>(null);
-  const [brightHud, setBrightHud] = useState<number | null>(null);
-  const [skipFlash, setSkipFlash] = useState<"back" | "fwd" | null>(null);
-  const [isFs, setIsFs] = useState(false);
-
-  const gesture = useRef<{
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [cur, setCur] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [flashMsg, setFlashMsg] = useState<string | null>(null);
+  const [skipFlash, setSkipFlash] = useState<"left" | "right" | null>(null);
+  const [showVolBar, setShowVolBar] = useState(false);
+  const [showBrightBar, setShowBrightBar] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTap = useRef<{ t: number; x: number } | null>(null);
+  const gestureRef = useRef<{
     mode: null | "vol" | "brightness" | "seek";
     startX: number;
     startY: number;
@@ -36,297 +46,308 @@ export function CustomVideoPlayer({ src, poster, title, onBack, className }: Pro
     startBright: number;
     startTime: number;
   }>({ mode: null, startX: 0, startY: 0, startVol: 1, startBright: 1, startTime: 0 });
-
-  const lastTap = useRef<{ t: number; x: number }>({ t: 0, x: 0 });
-  const hideT = useRef<number | null>(null);
-
-  const flash = (msg: string) => {
-    setHint(msg);
-    window.setTimeout(() => setHint(null), 900);
-  };
+  const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [rate, setRate] = useState(1);
 
   const bumpUI = () => {
     setShowUI(true);
-    if (hideT.current) window.clearTimeout(hideT.current);
-    hideT.current = window.setTimeout(() => setShowUI(false), 2800);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setShowUI(false), 3200);
   };
 
-  const fmt = (s: number) => {
-    if (!Number.isFinite(s)) return "0:00";
-    const m = Math.floor(s / 60);
-    const sec = Math.floor(s % 60);
-    return `${m}:${String(sec).padStart(2, "0")}`;
+  const flash = (msg: string) => {
+    setFlashMsg(msg);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlashMsg(null), 700);
   };
 
-  const togglePlay = useCallback(() => {
+  const seekBy = (sec: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + sec));
+    setSkipFlash(sec < 0 ? "left" : "right");
+    flash(sec < 0 ? "-10s" : "+10s");
+    setTimeout(() => setSkipFlash(null), 450);
+  };
+
+  const togglePlay = () => {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
-      void v.play();
+      void v.play().catch(() => {});
       setPlaying(true);
     } else {
       v.pause();
       setPlaying(false);
     }
     bumpUI();
+  };
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
 
-  const seekBy = (delta: number) => {
+  useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + delta));
-    setSkipFlash(delta > 0 ? "fwd" : "back");
-    window.setTimeout(() => setSkipFlash(null), 700);
+    const onTime = () => setCur(v.currentTime);
+    const onMeta = () => setDur(v.duration || 0);
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    v.addEventListener("timeupdate", onTime);
+    v.addEventListener("loadedmetadata", onMeta);
+    v.addEventListener("play", onPlay);
+    v.addEventListener("pause", onPause);
+    return () => {
+      v.removeEventListener("timeupdate", onTime);
+      v.removeEventListener("loadedmetadata", onMeta);
+      v.removeEventListener("play", onPlay);
+      v.removeEventListener("pause", onPause);
+    };
+  }, [src]);
+
+  const fmt = (s: number) => {
+    if (!Number.isFinite(s)) return "0:00";
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${m}:${sec.toString().padStart(2, "0")}`;
   };
 
   const toggleFs = async () => {
-    const el = boxRef.current;
+    const el = containerRef.current;
     if (!el) return;
     try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-        setIsFs(false);
-      } else {
-        await el.requestFullscreen();
-        setIsFs(true);
-      }
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await el.requestFullscreen();
     } catch {
       /* ignore */
     }
   };
 
-  useEffect(() => {
-    const onFs = () => setIsFs(!!document.fullscreenElement);
-    document.addEventListener("fullscreenchange", onFs);
-    return () => document.removeEventListener("fullscreenchange", onFs);
-  }, []);
-
-  // Prevent browser zoom on double-tap
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const block = (e: TouchEvent) => {
-      if (e.touches.length > 1) e.preventDefault();
-    };
-    el.addEventListener("touchmove", block, { passive: false });
-    return () => el.removeEventListener("touchmove", block);
-  }, []);
-
   const onTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    const t = e.touches[0];
+    bumpUI();
     const v = videoRef.current;
-    gesture.current = {
-      mode: null,
-      startX: t.clientX,
-      startY: t.clientY,
-      startVol: v?.volume ?? volume,
-      startBright: brightness,
-      startTime: v?.currentTime ?? 0,
-    };
-
+    if (!v) return;
+    const t = e.touches[0];
     const now = Date.now();
-    if (now - lastTap.current.t < 280) {
-      const rect = boxRef.current?.getBoundingClientRect();
-      if (rect) {
-        const left = t.clientX - rect.left < rect.width / 2;
-        seekBy(left ? -10 : 10);
-        e.preventDefault();
-      }
-      lastTap.current = { t: 0, x: 0 };
+    const rect = containerRef.current!.getBoundingClientRect();
+    const relX = t.clientX - rect.left;
+
+    if (lastTap.current && now - lastTap.current.t < 300 && Math.abs(lastTap.current.x - t.clientX) < 40) {
+      if (relX < rect.width / 3) seekBy(-10);
+      else if (relX > (rect.width * 2) / 3) seekBy(10);
+      else togglePlay();
+      lastTap.current = null;
       return;
     }
     lastTap.current = { t: now, x: t.clientX };
+
+    longPress.current = setTimeout(() => {
+      if (videoRef.current) {
+        videoRef.current.playbackRate = 2;
+        setRate(2);
+        flash("2x");
+      }
+    }, 450);
+
+    gestureRef.current = {
+      mode: null,
+      startX: t.clientX,
+      startY: t.clientY,
+      startVol: v.volume,
+      startBright: brightness,
+      startTime: v.currentTime,
+    };
   };
 
   const onTouchMove = (e: React.TouchEvent) => {
     const v = videoRef.current;
-    if (!v || e.touches.length !== 1) return;
+    if (!v) return;
     const t = e.touches[0];
-    const g = gesture.current;
+    const g = gestureRef.current;
     const dx = t.clientX - g.startX;
     const dy = t.clientY - g.startY;
     if (!g.mode) {
-      if (Math.abs(dx) < 14 && Math.abs(dy) < 14) return;
+      if (Math.abs(dy) < 12 && Math.abs(dx) < 12) return;
+      if (longPress.current) {
+        clearTimeout(longPress.current);
+        longPress.current = null;
+      }
       if (Math.abs(dy) > Math.abs(dx)) {
-        const rect = boxRef.current!.getBoundingClientRect();
+        const rect = containerRef.current!.getBoundingClientRect();
         g.mode = t.clientX - rect.left < rect.width / 2 ? "brightness" : "vol";
       } else {
         g.mode = "seek";
       }
     }
     if (g.mode === "vol") {
-      const nv = Math.max(0, Math.min(1, g.startVol - dy / 220));
+      const nv = Math.max(0, Math.min(1, g.startVol - dy / 200));
       v.volume = nv;
       setVolume(nv);
-      setVolHud(nv);
+      setMuted(nv === 0);
+      setShowVolBar(true);
+      flash(`Vol ${Math.round(nv * 100)}%`);
     } else if (g.mode === "brightness") {
-      const nb = Math.max(0.25, Math.min(1.4, g.startBright - dy / 220));
+      const nb = Math.max(0.2, Math.min(1, g.startBright - dy / 200));
       setBrightness(nb);
-      setBrightHud(nb);
+      setShowBrightBar(true);
+      flash(`Brightness ${Math.round(nb * 100)}%`);
     } else if (g.mode === "seek") {
-      const nt = Math.max(0, Math.min(v.duration || 0, g.startTime + dx / 4));
+      const nt = Math.max(0, Math.min(v.duration || 0, g.startTime + dx / 8));
       v.currentTime = nt;
       flash(fmt(nt));
     }
   };
 
   const onTouchEnd = () => {
-    gesture.current.mode = null;
-    window.setTimeout(() => {
-      setVolHud(null);
-      setBrightHud(null);
-    }, 400);
+    if (longPress.current) {
+      clearTimeout(longPress.current);
+      longPress.current = null;
+    }
+    if (videoRef.current && rate !== 1) {
+      videoRef.current.playbackRate = 1;
+      setRate(1);
+    }
+    gestureRef.current.mode = null;
+    setTimeout(() => {
+      setShowVolBar(false);
+      setShowBrightBar(false);
+    }, 500);
   };
 
   return (
     <div
-      ref={boxRef}
-      className={`relative w-full bg-black overflow-hidden select-none touch-manipulation ${className ?? "aspect-video"}`}
-      style={{ touchAction: "none" }}
+      ref={containerRef}
+      className={`relative w-full bg-black overflow-hidden select-none aspect-video max-h-[92dvh] ${className || ""}`}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
-      onMouseMove={bumpUI}
+      onClick={bumpUI}
     >
-      {src ? (
+      <div className="absolute inset-0" style={{ filter: `brightness(${brightness})` }}>
         <video
           ref={videoRef}
-          src={src}
+          src={src || undefined}
           poster={poster}
           playsInline
-          controls={false}
           className="h-full w-full object-contain bg-black"
-          style={{ filter: `brightness(${brightness})` }}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-          onTimeUpdate={(e) => {
-            const t = e.currentTarget;
-            setProgress(t.duration ? (t.currentTime / t.duration) * 100 : 0);
-            setDuration(t.duration || 0);
-          }}
           onClick={(e) => {
             e.stopPropagation();
-            // single click toggles UI / play when center
             togglePlay();
           }}
         />
-      ) : (
-        <div className="relative h-full w-full min-h-[200px]">
-          {poster && <img src={poster} alt="" className="h-full w-full object-cover opacity-70" />}
-          <div className="absolute inset-0 grid place-items-center">
-            <button
-              type="button"
-              onClick={togglePlay}
-              className="size-11 rounded-full bg-white/90 text-black grid place-items-center shadow-lg"
-            >
-              <Play className="size-4 fill-current ml-0.5" />
-            </button>
+      </div>
+
+      {/* Double-tap skip flash */}
+      {skipFlash && (
+        <div
+          className={`pointer-events-none absolute inset-y-0 ${
+            skipFlash === "left" ? "left-0" : "right-0"
+          } w-1/3 flex items-center justify-center bg-black/25`}
+        >
+          <div className="rounded-full bg-black/50 px-3 py-2 text-sm font-bold text-white backdrop-blur-sm">
+            {skipFlash === "left" ? "◀◀ -10s" : "+10s ▶▶"}
           </div>
         </div>
       )}
 
-      {/* Back */}
-      {onBack && (
+      {/* Volume bar (right) */}
+      {showVolBar && (
+        <div className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1">
+          <Volume2 className="size-4 text-white" />
+          <div className="h-28 w-1.5 rounded-full bg-white/20 overflow-hidden">
+            <div className="w-full bg-primary rounded-full origin-bottom" style={{ height: `${volume * 100}%` }} />
+          </div>
+          <span className="text-[10px] text-white font-semibold">{Math.round(volume * 100)}</span>
+        </div>
+      )}
+
+      {/* Brightness bar (left) */}
+      {showBrightBar && (
+        <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1">
+          <div className="size-4 rounded-full border-2 border-yellow-300" />
+          <div className="h-28 w-1.5 rounded-full bg-white/20 overflow-hidden">
+            <div className="w-full bg-yellow-300 rounded-full origin-bottom" style={{ height: `${brightness * 100}%` }} />
+          </div>
+          <span className="text-[10px] text-white font-semibold">{Math.round(brightness * 100)}</span>
+        </div>
+      )}
+
+      {flashMsg && (
+        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/60 px-4 py-2 text-sm font-semibold text-white backdrop-blur-md">
+          {flashMsg}
+        </div>
+      )}
+
+      {/* Center play */}
+      {!playing && (
         <button
           type="button"
-          aria-label="Back"
-          onClick={onBack}
-          className="absolute left-2 top-2 z-20 size-9 rounded-full bg-black/50 backdrop-blur-md grid place-items-center text-white border border-white/15"
+          onClick={togglePlay}
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-primary/90 text-primary-foreground grid place-items-center shadow-lg z-10"
+          aria-label="Play"
         >
-          <ArrowLeft className="size-4" />
+          <Play className="size-6 fill-current ml-0.5" />
         </button>
       )}
 
-      {/* Skip flash */}
-      {skipFlash && (
-        <div
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-20 rounded-2xl bg-black/70 px-4 py-3 text-white text-sm font-bold backdrop-blur-md ${
-            skipFlash === "fwd" ? "right-8" : "left-8"
-          }`}
-        >
-          {skipFlash === "fwd" ? "+10s ››" : "‹‹ −10s"}
-        </div>
-      )}
-
-      {/* Volume HUD (right) */}
-      {volHud != null && (
-        <div className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-2">
-          <div className="h-28 w-1.5 rounded-full bg-white/20 overflow-hidden flex flex-col-reverse">
-            <div
-              className="w-full bg-gradient-to-t from-primary to-emerald-300 transition-all"
-              style={{ height: `${Math.round(volHud * 100)}%` }}
-            />
-          </div>
-          <span className="text-[10px] font-semibold text-white bg-black/50 px-1.5 py-0.5 rounded">
-            {Math.round(volHud * 100)}%
-          </span>
-        </div>
-      )}
-
-      {/* Brightness HUD (left) */}
-      {brightHud != null && (
-        <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-2">
-          <div className="h-28 w-1.5 rounded-full bg-white/20 overflow-hidden flex flex-col-reverse">
-            <div
-              className="w-full bg-gradient-to-t from-amber-300 to-yellow-100 transition-all"
-              style={{ height: `${Math.round(((brightHud - 0.25) / 1.15) * 100)}%` }}
-            />
-          </div>
-          <span className="text-[10px] font-semibold text-white bg-black/50 px-1.5 py-0.5 rounded">
-            {Math.round(brightHud * 100)}%
-          </span>
-        </div>
-      )}
-
-      {hint && (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 rounded-2xl bg-black/75 px-4 py-2 text-sm font-semibold text-white backdrop-blur-md">
-          {hint}
-        </div>
-      )}
-
-      {/* Controls bar */}
+      {/* Bottom chrome */}
       <div
-        className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 to-transparent px-3 pb-2 pt-8 transition-opacity ${
-          showUI || !playing ? "opacity-100" : "opacity-0"
+        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-3 pt-10 transition-opacity ${
+          showUI ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
+        {title && <p className="text-xs text-white/80 mb-1 truncate">{title}</p>}
         <input
           type="range"
           min={0}
           max={100}
-          value={progress}
+          value={dur ? (cur / dur) * 100 : 0}
           onChange={(e) => {
             const v = videoRef.current;
-            if (!v || !v.duration) return;
-            v.currentTime = (Number(e.target.value) / 100) * v.duration;
+            if (!v || !dur) return;
+            v.currentTime = ((+e.target.value) / 100) * dur;
           }}
-          className="w-full h-1 accent-primary cursor-pointer"
+          className="w-full accent-primary h-1 mb-2"
         />
-        <div className="mt-1.5 flex items-center gap-2 text-white">
-          <button type="button" onClick={togglePlay} className="size-8 grid place-items-center rounded-full bg-white/15">
-            {playing ? <Pause className="size-3.5 fill-current" /> : <Play className="size-3.5 fill-current ml-0.5" />}
+        <div className="flex items-center gap-2 text-white">
+          <button type="button" onClick={togglePlay} className="p-1.5" aria-label="Play/Pause">
+            {playing ? <Pause className="size-5" /> : <Play className="size-5 fill-current" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const v = videoRef.current;
+              if (!v) return;
+              v.muted = !v.muted;
+              setMuted(v.muted);
+            }}
+            className="p-1.5"
+            aria-label="Mute"
+          >
+            {muted || volume === 0 ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
           </button>
           <span className="text-[11px] tabular-nums text-white/80">
-            {fmt(videoRef.current?.currentTime || 0)} / {fmt(duration)}
+            {fmt(cur)} / {fmt(dur)}
           </span>
-          <span className="flex-1 truncate text-[11px] text-white/60">{title}</span>
-          <button type="button" onClick={() => void toggleFs()} className="size-8 grid place-items-center rounded-full bg-white/15">
-            {isFs ? <Minimize className="size-3.5" /> : <Maximize className="size-3.5" />}
+          <div className="flex-1" />
+          {onBack && (
+            <button type="button" onClick={onBack} className="p-1.5 text-xs text-white/80">
+              Exit
+            </button>
+          )}
+          <button type="button" onClick={toggleFs} className="p-1.5" aria-label="Fullscreen">
+            {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
           </button>
         </div>
       </div>
 
-      {/* Center play when paused */}
-      {!playing && src && (
-        <button
-          type="button"
-          onClick={togglePlay}
-          className="absolute left-1/2 top-1/2 z-[5] -translate-x-1/2 -translate-y-1/2 size-11 rounded-full bg-white/90 text-black grid place-items-center shadow-xl"
-        >
-          <Play className="size-4 fill-current ml-0.5" />
-        </button>
+      {!src && (
+        <div className="absolute inset-0 grid place-items-center bg-black/70 text-sm text-white/70 px-4 text-center">
+          No stream link yet — add a direct MKV/MP4 URL from Upload.
+        </div>
       )}
     </div>
   );

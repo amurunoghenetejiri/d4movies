@@ -370,27 +370,48 @@ function UploadPage() {
               </button>
             </div>
             {searchOpen && debounced.length >= 2 && results.length > 0 && (
-               <div className="mt-2 rounded-2xl glass-strong border border-white/10 shadow-2xl overflow-hidden max-h-[420px] overflow-y-auto">
-            {results.map((r) => {
+              <div className="mt-3 rounded-2xl border border-primary/20 bg-black/80 backdrop-blur-xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.9)] overflow-hidden max-h-[min(52vh,420px)] overflow-y-auto">
+                <div className="px-3 py-2 border-b border-white/10 text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">
+                  Matching titles · {results.length}
+                </div>
+                {results.map((r) => {
                   const t = r.title ?? (r as unknown as { name?: string }).name ?? "Untitled";
                   const date = r.release_date ?? r.first_air_date ?? "";
+                  const year = date.slice(0, 4) || "—";
                   return (
                     <button
                       key={`${r.media_type}-${r.id}`}
+                      type="button"
                       onClick={() => pickResult(r)}
                       data-listed={uploadedTmdb.has(r.id) ? "1" : "0"}
-                      className="w-full flex gap-3 items-center px-3 py-2 hover:bg-white/5 text-left"
+                      className="w-full flex gap-3 items-center px-3 py-2.5 hover:bg-primary/10 text-left border-b border-white/5 last:border-0 transition-colors"
                     >
-                      <img src={tmdbPoster(r.poster_path, "w342")} alt="" className="w-10 h-14 object-cover rounded-md shrink-0" />
+                      <div className="relative shrink-0">
+                        <img
+                          src={tmdbPoster(r.poster_path, "w185")}
+                          alt=""
+                          className="w-12 h-[4.5rem] object-cover rounded-lg ring-1 ring-white/10"
+                        />
+                        {r.vote_average > 0 && (
+                          <span className="absolute -bottom-1 -right-1 text-[9px] font-bold rounded bg-black/80 text-primary px-1 py-0.5 ring-1 ring-primary/30">
+                            ★ {r.vote_average.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium truncate flex items-center gap-2">
+                        <div className="text-sm font-semibold truncate flex items-center gap-2">
                           <span className="truncate">{t}</span>
                           {uploadedTmdb.has(r.id) && (
-                            <span className="shrink-0 text-[10px] rounded-full bg-primary/20 text-primary px-1.5 py-0.5">On site</span>
+                            <span className="shrink-0 text-[10px] rounded-full bg-primary text-primary-foreground px-1.5 py-0.5">
+                              On site
+                            </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {r.media_type === "tv" ? "TV" : "Movie"} · {date.slice(0, 4) || "—"} · ★ {r.vote_average?.toFixed(1) ?? "—"}
+                        <div className="mt-0.5 text-[11px] text-muted-foreground flex items-center gap-1.5">
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
+                            {r.media_type === "tv" ? "TV" : "Movie"}
+                          </span>
+                          <span>{year}</span>
                         </div>
                       </div>
                     </button>
