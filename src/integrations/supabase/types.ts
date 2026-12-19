@@ -237,6 +237,51 @@ export type Database = {
           },
         ]
       }
+      movie_sources: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          episode: number | null
+          id: string
+          label: string | null
+          movie_id: string
+          quality: string
+          season: number | null
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          episode?: number | null
+          id?: string
+          label?: string | null
+          movie_id: string
+          quality: string
+          season?: number | null
+          url: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          episode?: number | null
+          id?: string
+          label?: string | null
+          movie_id?: string
+          quality?: string
+          season?: number | null
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "movie_sources_movie_id_fkey"
+            columns: ["movie_id"]
+            isOneToOne: false
+            referencedRelation: "movies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       movies: {
         Row: {
           actors: string[]
