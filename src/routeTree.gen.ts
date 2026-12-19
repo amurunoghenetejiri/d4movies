@@ -53,6 +53,7 @@ import { Route as TrailerIdRouteImport } from './routes/trailer.$id'
 import { Route as TmdbIdRouteImport } from './routes/tmdb.$id'
 import { Route as OmdbIdRouteImport } from './routes/omdb.$id'
 import { Route as MovieIdRouteImport } from './routes/movie.$id'
+import { Route as MovieIdInfoRouteImport } from './routes/movie.$id.info'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
 import { Route as WatchArchiveIdRouteImport } from './routes/watch.archive.$id'
 import { Route as MovieArchiveIdRouteImport } from './routes/movie.archive.$id'
@@ -277,6 +278,11 @@ const MovieIdRoute = MovieIdRouteImport.update({
   path: '/movie/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MovieIdInfoRoute = MovieIdInfoRouteImport.update({
+  id: '/movie/$id/info',
+  path: '/movie/$id/info',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiYoutubeRoute = ApiYoutubeRouteImport.update({
   id: '/api/youtube',
   path: '/api/youtube',
@@ -334,6 +340,7 @@ export interface FileRoutesByFullPath {
   '/watchlist': typeof WatchlistRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/movie/$id': typeof MovieIdRoute
+  '/movie/$id/info': typeof MovieIdInfoRoute
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
@@ -626,6 +633,7 @@ export interface RootRouteChildren {
   WatchlistRoute: typeof WatchlistRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
   MovieIdRoute: typeof MovieIdRoute
+  MovieIdInfoRoute: typeof MovieIdInfoRoute
   OmdbIdRoute: typeof OmdbIdRoute
   TmdbIdRoute: typeof TmdbIdRoute
   TrailerIdRoute: typeof TrailerIdRoute
@@ -937,6 +945,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MovieIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/movie/$id/info': {
+      id: '/movie/$id/info'
+      path: '/movie/$id/info'
+      fullPath: '/movie/$id/info'
+      preLoaderRoute: typeof MovieIdInfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/youtube': {
       id: '/api/youtube'
       path: '/api/youtube'
@@ -1003,6 +1018,7 @@ const rootRouteChildren: RootRouteChildren = {
   WatchlistRoute: WatchlistRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
   MovieIdRoute: MovieIdRoute,
+  MovieIdInfoRoute: MovieIdInfoRoute,
   OmdbIdRoute: OmdbIdRoute,
   TmdbIdRoute: TmdbIdRoute,
   TrailerIdRoute: TrailerIdRoute,

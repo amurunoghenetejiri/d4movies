@@ -51,8 +51,11 @@ export const useTmdbTopRated = () => useQuery(list("/movie/top_rated"));
 export const useTmdbNowPlaying = () => useQuery(list("/movie/now_playing"));
 export const useTmdbUpcoming = () => useQuery(list("/movie/upcoming"));
 export const useTmdbTvPopular = () => useQuery(list("/tv/popular"));
-export const useTmdbByGenre = (genreId: number) =>
-  useQuery(list("/discover/movie", { with_genres: genreId, sort_by: "popularity.desc" }));
+export const useTmdbByGenre = (genreId: number | undefined) =>
+  useQuery({
+    ...list("/discover/movie", { with_genres: genreId ?? 28, sort_by: "popularity.desc" }),
+    enabled: genreId != null && genreId > 0,
+  });
 
 /** Infinite paginated discovery — used for the home page endless feed. */
 export function useTmdbInfiniteDiscover() {

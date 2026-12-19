@@ -1,16 +1,17 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { MovieRow } from "@/components/movies/MovieRow";
+import { TmdbRow } from "@/components/movies/TmdbRow";
 import { useAllMovies, useMovieBySlug } from "@/lib/movies";
 import { Button } from "@/components/ui/button";
 import {
-  Bookmark, Download, Heart, Play, Share2, Star, PlayCircle,
+  ArrowLeft, Download, Play, Share2, Star, PlayCircle,
   ThumbsUp, ThumbsDown, Flag, Trash2, Send, X,
 } from "lucide-react";
 import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, downloadFromUrl, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
-import { useTmdbDetail, tmdbPoster, tmdbBackdrop } from "@/lib/tmdb";
+import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
@@ -91,6 +92,7 @@ function useEnrichedMovie(m: import("@/lib/movies").Movie | undefined) {
 }
 
 
+
 function Details() {
   const { id } = Route.useParams();
   const raw = useMovieBySlug(id);
@@ -100,7 +102,7 @@ function Details() {
 
   if (!m) {
     return (
-      <AppShell>
+      <AppShell immersive>
         <div className="pt-24 text-center px-4">
           <p className="text-muted-foreground text-sm">
             {all.length === 0 ? "Loading…" : "Movie not found."}
@@ -113,20 +115,9 @@ function Details() {
     );
   }
 
-  const related = all
-    .filter(
-      (x) =>
-        x.id !== m.id &&
-        (x.category === m.category || x.genres.some((g) => m.genres.includes(g))),
-    )
-    .slice(0, 12);
-  const more = all
-    .filter((x) => x.id !== m.id && !related.some((r) => r.id === x.id))
-    .slice(0, 12);
-
   return (
-    <AppShell>
-      <MovieWatchLayout m={m} sources={sources.data ?? []} related={related} more={more} />
+    <AppShell immersive>
+      <MovieWatchLayout m={m} sources={sources.data ?? []} />
     </AppShell>
   );
 }
@@ -134,13 +125,9 @@ function Details() {
 function MovieWatchLayout({
   m,
   sources,
-  related,
-  more,
 }: {
   m: import("@/lib/movies").Movie;
   sources: import("@/lib/movie-sources").MovieSource[];
-  related: import("@/lib/movies").Movie[];
-  more: import("@/lib/movies").Movie[];
 }) {
   const [showInfo, setShowInfo] = useState(false);
   const [showTrailer, setShowTrailer] = useState(false);
@@ -152,9 +139,16 @@ function MovieWatchLayout({
   ).sort((a, b) => a - b);
   const isSeries = seasons.length > 0 || /series|drama|anime/i.test(m.category);
   const episodes =
-    season === "all"
-      ? sources
-      : sources.filter((s) => s.season === season);
+    season === "all" ? sources : sources.filter((s) => s.season === season);
+
+  // Same-genre recommendations from TMDB (not only uploads)
+  const genreId = genreNameToId(m.genres[0]) ?? 28;
+  const genreFeed = useTmdbByGenre(genreId);
+  const similarLocal = useAllMovies().filter(
+    (x) =>
+      x.id !== m.id &&
+      x.genres.some((g) => m.genres.map((y) => y.toLowerCase()).includes(g.toLowerCase())),
+  );
 
   const share = async () => {
     const url = typeof window !== "undefined" ? window.location.href : "";
@@ -175,36 +169,36 @@ function MovieWatchLayout({
       toast.error("No download link yet");
       return;
     }
-    // Force download-style navigation without leaving as "open video"
     const a = document.createElement("a");
     a.href = url;
     a.setAttribute("download", `${m.title.replace(/[^\w\s-]/g, "").trim() || "movie"}.mkv`);
     a.rel = "noopener";
-    // Same-tab can still open player for cross-origin; open hidden iframe attempt then anchor
-    try {
-      const iframe = document.createElement("iframe");
-      iframe.style.display = "none";
-      iframe.src = url;
-      document.body.appendChild(iframe);
-      window.setTimeout(() => iframe.remove(), 2000);
-    } catch {
-      /* ignore */
-    }
     a.target = "_blank";
     document.body.appendChild(a);
     a.click();
     a.remove();
-    toast.message("Download started — if the host blocks it, the file page will open.");
+    toast.message("Opening download…");
   };
 
   return (
-    <div className="pb-24 max-w-3xl mx-auto w-full overflow-x-hidden">
-      <div className="px-3 pt-2 flex items-center gap-2">
-        <BackButton fallback="/" className="rounded-full gap-1 h-8 px-2 text-xs" />
-      </div>
-
-      {/* Player / poster */}
-      <div className="relative mt-1 aspect-video w-full bg-black overflow-hidden">
+    <div className="pb-6 max-w-3xl mx-auto w-full overflow-x-hidden bg-background min-h-screen">
+      {/* Full-bleed player — MovieBox style, back overlaid */}
+      <div className="relative w-full bg-black aspect-video">
+        <button
+          type="button"
+          aria-label="Back"
+          onClick={() => {
+            try {
+              if (window.history.length > 1) window.history.back();
+              else window.location.href = "/";
+            } catch {
+              window.location.href = "/";
+            }
+          }}
+          className="absolute left-2 top-2 z-20 size-9 rounded-full bg-black/45 backdrop-blur-md grid place-items-center text-white border border-white/15"
+        >
+          <ArrowLeft className="size-4" />
+        </button>
         {playUrl ? (
           <video
             key={playUrl}
@@ -215,11 +209,17 @@ function MovieWatchLayout({
             className="h-full w-full object-contain bg-black"
           />
         ) : (
-          <img src={m.backdrop || m.poster} alt="" className="h-full w-full object-cover" />
+          <div className="relative h-full w-full">
+            <img src={m.backdrop || m.poster} alt="" className="h-full w-full object-cover opacity-80" />
+            <div className="absolute inset-0 grid place-items-center">
+              <span className="size-12 rounded-full bg-white/90 grid place-items-center text-black shadow-lg">
+                <Play className="size-5 fill-current ml-0.5" />
+              </span>
+            </div>
+          </div>
         )}
       </div>
 
-      {/* Title + meta */}
       <div className="px-3 pt-3">
         <div className="flex items-start justify-between gap-2">
           <h1 className="text-lg font-bold leading-snug flex-1">
@@ -228,7 +228,7 @@ function MovieWatchLayout({
           <button
             type="button"
             onClick={() => setShowInfo((v) => !v)}
-            className="shrink-0 text-xs text-primary font-medium px-2 py-1 rounded-full glass"
+            className="shrink-0 text-xs text-primary font-medium px-2.5 py-1 rounded-full glass"
           >
             Info {showInfo ? "▴" : "›"}
           </button>
@@ -243,7 +243,9 @@ function MovieWatchLayout({
           {m.country && <span>| {m.country}</span>}
           {m.genres[0] && <span>| {m.genres[0]}</span>}
           {isSeries && seasons.length > 0 && (
-            <span>| {seasons.length} season{seasons.length > 1 ? "s" : ""}</span>
+            <span>
+              | {seasons.length} season{seasons.length > 1 ? "s" : ""}
+            </span>
           )}
         </div>
 
@@ -251,7 +253,6 @@ function MovieWatchLayout({
           <p className="mt-2 text-xs text-muted-foreground leading-relaxed">{m.description}</p>
         )}
 
-        {/* Actions — no login required */}
         <div className="mt-3 flex flex-wrap gap-2">
           {m.trailerUrl && (
             <Button size="sm" variant="secondary" className="rounded-full h-8 text-xs" onClick={() => setShowTrailer(true)}>
@@ -264,9 +265,13 @@ function MovieWatchLayout({
           <Button size="sm" className="rounded-full h-8 text-xs glow-emerald" onClick={download}>
             <Download className="size-3.5" /> Download
           </Button>
+          <Button asChild size="sm" variant="outline" className="rounded-full h-8 text-xs">
+            <Link to="/movie/$id/info" params={{ id: m.id }}>
+              Full details
+            </Link>
+          </Button>
         </div>
 
-        {/* Series seasons / episodes */}
         {isSeries && sources.length > 0 && (
           <div className="mt-4">
             <div className="text-xs font-semibold mb-2">Episodes</div>
@@ -309,21 +314,32 @@ function MovieWatchLayout({
                   {ep.episode != null ? String(ep.episode).padStart(2, "0") : ep.quality}
                 </button>
               ))}
-              {episodes.length === 0 && (
-                <span className="text-[11px] text-muted-foreground">No episodes for this season yet.</span>
-              )}
             </div>
           </div>
         )}
 
-        {/* Cast — only people with photos from TMDB */}
         <CastSection m={m} />
       </div>
 
-      {/* More titles — tighter */}
+      {/* More like this = same genre from TMDB (~7) */}
       <div className="mt-5 space-y-4">
-        {related.length > 0 && <MovieRow title="More like this" movies={related} />}
-        {more.length > 0 && <MovieRow title="You may also like" movies={more} />}
+        <TmdbRow
+          title="More like this"
+          subtitle={m.genres[0] ? `${m.genres[0]} picks` : undefined}
+          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(0, 7)}
+          loading={genreFeed.isLoading}
+        />
+        {similarLocal.length > 0 && (
+          <MovieRow title="From the library" movies={similarLocal.slice(0, 7)} />
+        )}
+        <TmdbRow
+          title="You may also like"
+          subtitle="Related titles"
+          items={(genreFeed.data ?? [])
+            .filter((it) => it.id !== m.tmdbId)
+            .slice(7, 14)}
+          loading={genreFeed.isLoading}
+        />
       </div>
 
       {showTrailer && m.trailerUrl && (
@@ -344,6 +360,32 @@ function MovieWatchLayout({
       )}
     </div>
   );
+}
+
+function genreNameToId(name?: string): number | undefined {
+  if (!name) return undefined;
+  const map: Record<string, number> = {
+    action: 28,
+    adventure: 12,
+    animation: 16,
+    comedy: 35,
+    crime: 80,
+    documentary: 99,
+    drama: 18,
+    family: 10751,
+    fantasy: 14,
+    history: 36,
+    horror: 27,
+    music: 10402,
+    mystery: 9648,
+    romance: 10749,
+    "science fiction": 878,
+    "sci-fi": 878,
+    thriller: 53,
+    war: 10752,
+    western: 37,
+  };
+  return map[name.toLowerCase()];
 }
 
 function CastSection({ m }: { m: import("@/lib/movies").Movie }) {

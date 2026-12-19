@@ -43,6 +43,19 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+/** Avoid the same poster repeating across home rows. */
+function takeUnique(items: TmdbItem[] | undefined, used: Set<number>, n = 12): TmdbItem[] {
+  if (!items?.length) return [];
+  const out: TmdbItem[] = [];
+  for (const it of items) {
+    if (used.has(it.id)) continue;
+    used.add(it.id);
+    out.push(it);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 function Home() {
   const movies = useAllMovies();
   const { user } = useAuth();
@@ -106,6 +119,33 @@ function Home() {
 
   const continueWatching = (history.data ?? []).filter((h) => h.progress < 100).map((h) => h.movie);
 
+  // Cross-row dedupe so the same title is not in Trending + Action + Adventure…
+  const usedTmdb = useMemo(() => new Set<number>(), []);
+  // Reset each render of data by building once from feeds in order
+  const rowTrending = useMemo(() => {
+    const used = new Set<number>();
+    const trendingU = takeUnique(trending.data, used, 12);
+    const popularU = takeUnique(popular.data, used, 12);
+    const topU = takeUnique(topRated.data, used, 12);
+    const nowU = takeUnique(nowPlaying.data, used, 12);
+    const upU = takeUnique(upcoming.data, used, 12);
+    const tvU = takeUnique(tvPopular.data, used, 12);
+    const actionU = takeUnique(action.data, used, 12);
+    const adventureU = takeUnique(adventure.data, used, 12);
+    const comedyU = takeUnique(comedy.data, used, 12);
+    const horrorU = takeUnique(horror.data, used, 12);
+    const romanceU = takeUnique(romance.data, used, 12);
+    const animationU = takeUnique(animation.data, used, 12);
+    return {
+      trendingU, popularU, topU, nowU, upU, tvU,
+      actionU, adventureU, comedyU, horrorU, romanceU, animationU,
+    };
+  }, [
+    trending.data, popular.data, topRated.data, nowPlaying.data, upcoming.data,
+    tvPopular.data, action.data, adventure.data, comedy.data, horror.data, romance.data, animation.data,
+  ]);
+
+
   return (
     <AppShell>
       <HeroCarousel movies={heroSource.length ? heroSource : movies.slice(0, 6)} />
@@ -116,21 +156,21 @@ function Home() {
         )}
 
         {movies.length > 0 && (
-          <MovieRow title="For You" subtitle="Picked for your taste" movies={movies.slice(0, 14)} />
+          <MovieRow title="For You" subtitle="Picked for your taste" movies={movies.slice(0, 7)} />
         )}
 
-        <TmdbRow title="Trending" subtitle="Hot right now" items={trending.data} loading={trending.isLoading} />
-        <TmdbRow title="Popular Movies" subtitle="The crowd favorites" items={popular.data} loading={popular.isLoading} />
-        <TmdbRow title="Top Rated" subtitle="Critically acclaimed" items={topRated.data} loading={topRated.isLoading} />
-        <TmdbRow title="Now Playing" subtitle="In theaters right now" items={nowPlaying.data} loading={nowPlaying.isLoading} />
-        <TmdbRow title="Coming Soon" subtitle="On the horizon" items={upcoming.data} loading={upcoming.isLoading} />
-        <TmdbRow title="Popular TV Series" subtitle="Binge the moment" items={tvPopular.data} loading={tvPopular.isLoading} />
-        <TmdbRow title="Action" items={action.data} loading={action.isLoading} />
-        <TmdbRow title="Adventure" items={adventure.data} loading={adventure.isLoading} />
-        <TmdbRow title="Comedy" items={comedy.data} loading={comedy.isLoading} />
-        <TmdbRow title="Horror" items={horror.data} loading={horror.isLoading} />
-        <TmdbRow title="Romance" items={romance.data} loading={romance.isLoading} />
-        <TmdbRow title="Animation" items={animation.data} loading={animation.isLoading} />
+        <TmdbRow title="Trending" subtitle="Hot right now" items={rowTrending.trendingU} loading={trending.isLoading} />
+        <TmdbRow title="Popular Movies" subtitle="The crowd favorites" items={rowTrending.popularU} loading={popular.isLoading} />
+        <TmdbRow title="Top Rated" subtitle="Critically acclaimed" items={rowTrending.topU} loading={topRated.isLoading} />
+        <TmdbRow title="Now Playing" subtitle="In theaters right now" items={rowTrending.nowU} loading={nowPlaying.isLoading} />
+        <TmdbRow title="Coming Soon" subtitle="On the horizon" items={rowTrending.upU} loading={upcoming.isLoading} />
+        <TmdbRow title="Popular TV Series" subtitle="Binge the moment" items={rowTrending.tvU} loading={tvPopular.isLoading} />
+        <TmdbRow title="Action" items={rowTrending.actionU} loading={action.isLoading} />
+        <TmdbRow title="Adventure" items={rowTrending.adventureU} loading={adventure.isLoading} />
+        <TmdbRow title="Comedy" items={rowTrending.comedyU} loading={comedy.isLoading} />
+        <TmdbRow title="Horror" items={rowTrending.horrorU} loading={horror.isLoading} />
+        <TmdbRow title="Romance" items={rowTrending.romanceU} loading={romance.isLoading} />
+        <TmdbRow title="Animation" items={rowTrending.animationU} loading={animation.isLoading} />
 
         
         {/* Free public-domain classics — playable in-app */}

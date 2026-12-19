@@ -52,12 +52,12 @@ export function HeroCarousel({ movies }: { movies: Movie[] }) {
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button asChild size="sm" className="rounded-full h-9 px-4 glow-emerald text-sm">
-                <Link to="/watch/$id" params={{ id: m.id }}>
+                <Link to="/movie/$id" params={{ id: m.id }}>
                   <Play className="size-3.5 fill-current" /> Watch
                 </Link>
               </Button>
               <Button asChild size="sm" variant="secondary" className="rounded-full h-9 px-4 text-sm">
-                <Link to="/movie/$id" params={{ id: m.id }}>
+                <Link to="/movie/$id/info" params={{ id: m.id }}>
                   <Info className="size-3.5" /> Info
                 </Link>
               </Button>
