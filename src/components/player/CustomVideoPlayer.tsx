@@ -17,6 +17,11 @@ type Props = {
 type FitMode = "contain" | "cover" | "fill";
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
+/**
+ * MovieBox-style player:
+ * - Portrait: minimal chrome (back, progress, play, time, PiP, fullscreen)
+ * - Fullscreen/landscape: full controls + speed / subtitles / fit
+ */
 export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, onBack }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -57,7 +62,7 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
     if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => {
       if (!showSpeed && !showSubs && !showFit) setShowUI(false);
-    }, 3500);
+    }, 3200);
   };
 
   const flash = (msg: string) => {
@@ -117,9 +122,8 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const tracks = v.textTracks;
-    for (let i = 0; i < tracks.length; i++) {
-      tracks[i].mode = subsOn ? "showing" : "hidden";
+    for (let i = 0; i < v.textTracks.length; i++) {
+      v.textTracks[i].mode = subsOn ? "showing" : "hidden";
     }
   }, [subsOn, customSubUrl, src]);
 
@@ -132,12 +136,30 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
     return `${m}:${sec.toString().padStart(2, "0")}`;
   };
 
+  const lockLandscape = async () => {
+    try {
+      const o: any = screen.orientation;
+      if (o?.lock) await o.lock("landscape");
+    } catch { /* not supported on all browsers */ }
+  };
+  const unlockOrientation = async () => {
+    try {
+      const o: any = screen.orientation;
+      if (o?.unlock) o.unlock();
+    } catch { /* ignore */ }
+  };
+
   const toggleFs = async () => {
     const el = containerRef.current;
     if (!el) return;
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await el.requestFullscreen();
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        await unlockOrientation();
+      } else {
+        await el.requestFullscreen();
+        await lockLandscape();
+      }
     } catch { /* ignore */ }
     bumpUI();
   };
@@ -317,18 +339,18 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
         </div>
       )}
 
-      {/* TOP */}
+      {/* TOP — minimal always */}
       <div
-        className={`absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 via-black/25 to-transparent px-3 pt-3 pb-8 transition-opacity ${
+        className={`absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/60 to-transparent px-3 pt-3 pb-6 transition-opacity ${
           showUI ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between">
           {onBack ? (
             <button
               type="button"
               onClick={onBack}
-              className="size-9 rounded-full bg-black/40 backdrop-blur grid place-items-center text-white shrink-0"
+              className="size-9 rounded-full bg-black/35 backdrop-blur grid place-items-center text-white"
               aria-label="Back"
             >
               <ChevronLeft className="size-5" />
@@ -336,20 +358,23 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
           ) : (
             <span className="size-9" />
           )}
-          <div className="flex-1 text-center min-w-0 px-2">
-            <p className="text-[10px] text-white/60 leading-none">Now playing</p>
-            <p className="text-sm sm:text-base font-semibold text-white truncate mt-0.5 drop-shadow">
-              {title || "Movie"}
-            </p>
-          </div>
-          <img
-            src="/logo.png"
-            alt="D4"
-            className="h-7 w-auto object-contain opacity-90 shrink-0"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.display = "none";
-            }}
-          />
+          {isFullscreen && (
+            <div className="flex-1 text-center min-w-0 px-2">
+              <p className="text-[10px] text-white/60">Now playing</p>
+              <p className="text-sm font-semibold text-white truncate">{title || "Movie"}</p>
+            </div>
+          )}
+          {isFullscreen && (
+            <img
+              src="/logo.png"
+              alt=""
+              className="h-6 w-auto opacity-90"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).style.display = "none";
+              }}
+            />
+          )}
+          {!isFullscreen && <span className="size-9" />}
         </div>
       </div>
 
@@ -357,21 +382,19 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
         <button
           type="button"
           onClick={togglePlay}
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-primary/90 text-primary-foreground grid place-items-center shadow-lg z-10"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/45 text-white grid place-items-center z-10 backdrop-blur-sm"
           aria-label="Play"
         >
-          <Play className="size-6 fill-current ml-0.5" />
+          <Play className="size-7 fill-current ml-0.5" />
         </button>
       )}
 
-      {/* Speed panel */}
-      {showSpeed && (
-        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3 shadow-2xl">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-white/80">Playback speed</span>
-            <button type="button" onClick={() => setShowSpeed(false)} className="p-1 text-white/60">
-              <X className="size-4" />
-            </button>
+      {/* Speed / Fit / Subs panels only in fullscreen */}
+      {isFullscreen && showSpeed && (
+        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3">
+          <div className="flex justify-between mb-2">
+            <span className="text-xs text-white/80 font-semibold">Speed</span>
+            <button type="button" onClick={() => setShowSpeed(false)}><X className="size-4 text-white/60" /></button>
           </div>
           <div className="grid grid-cols-4 gap-2">
             {RATES.map((r) => (
@@ -380,9 +403,7 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                 type="button"
                 onClick={() => applyRate(r)}
                 className={`rounded-xl py-2 text-sm font-semibold ${
-                  rate === r
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-white/10 text-white hover:bg-white/15"
+                  rate === r ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"
                 }`}
               >
                 {r}×
@@ -392,14 +413,11 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
         </div>
       )}
 
-      {/* Fit panel */}
-      {showFit && (
-        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3 shadow-2xl">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-white/80">Video size</span>
-            <button type="button" onClick={() => setShowFit(false)} className="p-1 text-white/60">
-              <X className="size-4" />
-            </button>
+      {isFullscreen && showFit && (
+        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3">
+          <div className="flex justify-between mb-2">
+            <span className="text-xs text-white/80 font-semibold">Video size</span>
+            <button type="button" onClick={() => setShowFit(false)}><X className="size-4 text-white/60" /></button>
           </div>
           <div className="grid grid-cols-3 gap-2">
             {([
@@ -413,12 +431,9 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                 onClick={() => {
                   setFit(mode);
                   setShowFit(false);
-                  flash(label);
                 }}
                 className={`rounded-xl py-2 text-sm font-semibold ${
-                  fit === mode
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-white/10 text-white hover:bg-white/15"
+                  fit === mode ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"
                 }`}
               >
                 {label}
@@ -428,74 +443,48 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
         </div>
       )}
 
-      {/* Subtitles panel */}
-      {showSubs && (
-        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3 shadow-2xl max-h-[50%] overflow-y-auto">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-white/80">Subtitles</span>
-            <button type="button" onClick={() => setShowSubs(false)} className="p-1 text-white/60">
-              <X className="size-4" />
-            </button>
+      {isFullscreen && showSubs && (
+        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3">
+          <div className="flex justify-between mb-2">
+            <span className="text-xs text-white/80 font-semibold">Subtitles</span>
+            <button type="button" onClick={() => setShowSubs(false)}><X className="size-4 text-white/60" /></button>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setSubsOn(false);
-              setShowSubs(false);
-            }}
-            className={`w-full text-left rounded-xl px-3 py-2.5 text-sm mb-1 ${
-              !subsOn ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"
-            }`}
+            onClick={() => { setSubsOn(false); setShowSubs(false); }}
+            className={`w-full text-left rounded-xl px-3 py-2.5 text-sm mb-1 ${!subsOn ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"}`}
           >
             Off
           </button>
           {(customSubUrl || subtitleUrl) && (
             <button
               type="button"
-              onClick={() => {
-                setSubsOn(true);
-                setShowSubs(false);
-              }}
-              className={`w-full text-left rounded-xl px-3 py-2.5 text-sm mb-2 ${
-                subsOn ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"
-              }`}
+              onClick={() => { setSubsOn(true); setShowSubs(false); }}
+              className={`w-full text-left rounded-xl px-3 py-2.5 text-sm mb-2 ${subsOn ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"}`}
             >
               English
             </button>
           )}
-          <p className="text-[10px] text-white/50 mb-1.5">Paste a direct .vtt / .srt subtitle URL</p>
-          <div className="flex gap-2">
-            <input
-              value={customSubUrl}
-              onChange={(e) => setCustomSubUrl(e.target.value)}
-              placeholder="https://…/subtitle.vtt"
-              className="flex-1 rounded-xl bg-white/10 border border-white/10 px-3 py-2 text-xs text-white outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (customSubUrl.trim()) {
-                  setSubsOn(true);
-                  setShowSubs(false);
-                  flash("Subtitles on");
-                }
-              }}
-              className="rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground"
-            >
-              Use
-            </button>
-          </div>
+          <input
+            value={customSubUrl}
+            onChange={(e) => setCustomSubUrl(e.target.value)}
+            placeholder="Paste .vtt URL"
+            className="w-full rounded-xl bg-white/10 border border-white/10 px-3 py-2 text-xs text-white outline-none"
+          />
         </div>
       )}
 
-      {/* BOTTOM */}
+      {/* BOTTOM chrome */}
       <div
-        className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 pb-3 pt-10 transition-opacity ${
+        className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 to-transparent px-3 pb-3 pt-8 transition-opacity ${
           showUI ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        <div className="flex items-center gap-2 text-[10px] text-white/80 tabular-nums mb-2">
-          <span>{fmt(cur)}</span>
+        {/* Progress always */}
+        <div className="flex items-center gap-2 mb-2">
+          {isFullscreen && (
+            <span className="text-[10px] text-white/80 tabular-nums w-10">{fmt(cur)}</span>
+          )}
           <input
             type="range"
             min={0}
@@ -506,93 +495,69 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
               if (!v || !dur) return;
               v.currentTime = ((+e.target.value) / 1000) * dur;
             }}
-            className="flex-1 h-1 accent-primary cursor-pointer"
+            className="flex-1 h-1 accent-white cursor-pointer"
           />
-          <span>{fmt(dur)}</span>
+          <span className="text-[10px] text-white/80 tabular-nums">
+            {isFullscreen ? fmt(dur) : `${fmt(cur)}/${fmt(dur)}`}
+          </span>
         </div>
 
-        <div className="flex items-center gap-0.5 sm:gap-1 text-white">
-          <button type="button" onClick={() => seekBy(-10)} className="p-2" aria-label="Back 10s">
-            <SkipBack className="size-5" />
-          </button>
-          <button type="button" onClick={togglePlay} className="p-2" aria-label="Play/Pause">
-            {playing ? <Pause className="size-5" /> : <Play className="size-5 fill-current" />}
-          </button>
-          <button type="button" onClick={() => seekBy(10)} className="p-2" aria-label="Forward 10s">
-            <SkipForward className="size-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const v = videoRef.current;
-              if (!v) return;
-              v.muted = !v.muted;
-              setMuted(v.muted);
-            }}
-            className="p-2"
-            aria-label="Mute"
-          >
-            {muted || volume === 0 ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-          </button>
+        {/* PORTRAIT: MovieBox minimal */}
+        {!isFullscreen && (
+          <div className="flex items-center gap-3 text-white">
+            <button type="button" onClick={togglePlay} className="p-1" aria-label="Play/Pause">
+              {playing ? <Pause className="size-6 fill-current" /> : <Play className="size-6 fill-current" />}
+            </button>
+            <div className="flex-1" />
+            <button type="button" onClick={togglePiP} className="p-1.5 opacity-90" aria-label="PiP">
+              <PictureInPicture2 className="size-5" />
+            </button>
+            <button type="button" onClick={toggleFs} className="p-1.5" aria-label="Fullscreen">
+              <Maximize className="size-5" />
+            </button>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setShowSpeed((s) => !s);
-              setShowSubs(false);
-              setShowFit(false);
-              bumpUI();
-            }}
-            className="px-2 py-1 rounded-full bg-white/10 text-xs font-semibold min-w-[2.25rem]"
-          >
-            {rate}×
-          </button>
-
-          {/* Auto only in fullscreen */}
-          {isFullscreen && (
-            <span className="px-2 py-1 rounded-full bg-white/10 text-xs font-medium">Auto</span>
-          )}
-
-          <div className="flex-1" />
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowSubs((s) => !s);
-              setShowSpeed(false);
-              setShowFit(false);
-              bumpUI();
-            }}
-            className={`p-2 ${subsOn ? "text-primary" : "opacity-80"}`}
-            aria-label="Subtitles"
-          >
-            <Subtitles className="size-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowFit((s) => !s);
-              setShowSpeed(false);
-              setShowSubs(false);
-              bumpUI();
-            }}
-            className="p-2 opacity-80 text-[10px] font-bold uppercase tracking-wide"
-            aria-label="Video size"
-          >
-            {fit === "contain" ? "Fit" : fit === "cover" ? "Fill" : "Str"}
-          </button>
-          <button type="button" onClick={togglePiP} className="p-2" aria-label="Picture in picture">
-            <PictureInPicture2 className="size-5" />
-          </button>
-          <button
-            type="button"
-            onClick={toggleFs}
-            className="size-9 rounded-full bg-primary text-primary-foreground grid place-items-center ml-0.5"
-            aria-label="Fullscreen"
-          >
-            {isFullscreen ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
-          </button>
-        </div>
+        {/* FULLSCREEN / landscape: full controls */}
+        {isFullscreen && (
+          <div className="flex items-center gap-0.5 text-white">
+            <button type="button" onClick={() => seekBy(-10)} className="p-2"><SkipBack className="size-5" /></button>
+            <button type="button" onClick={togglePlay} className="p-2">
+              {playing ? <Pause className="size-5" /> : <Play className="size-5 fill-current" />}
+            </button>
+            <button type="button" onClick={() => seekBy(10)} className="p-2"><SkipForward className="size-5" /></button>
+            <button
+              type="button"
+              onClick={() => {
+                const v = videoRef.current;
+                if (!v) return;
+                v.muted = !v.muted;
+                setMuted(v.muted);
+              }}
+              className="p-2"
+            >
+              {muted || volume === 0 ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowSpeed((s) => !s); setShowSubs(false); setShowFit(false); }}
+              className="px-2 py-1 rounded-full bg-white/10 text-xs font-semibold"
+            >
+              {rate}×
+            </button>
+            <div className="flex-1" />
+            <button type="button" onClick={() => { setShowSubs((s) => !s); setShowSpeed(false); setShowFit(false); }} className={`p-2 ${subsOn ? "text-primary" : ""}`}>
+              <Subtitles className="size-5" />
+            </button>
+            <button type="button" onClick={() => { setShowFit((s) => !s); setShowSpeed(false); setShowSubs(false); }} className="p-2 text-[10px] font-bold uppercase">
+              {fit === "contain" ? "Fit" : fit === "cover" ? "Fill" : "Str"}
+            </button>
+            <button type="button" onClick={togglePiP} className="p-2"><PictureInPicture2 className="size-5" /></button>
+            <button type="button" onClick={toggleFs} className="size-9 rounded-full bg-white/15 grid place-items-center ml-0.5">
+              <Minimize className="size-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {!src && (

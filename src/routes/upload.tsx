@@ -318,7 +318,26 @@ function UploadPage() {
 
   const results = (search.data ?? [])
     .filter((r) => r.media_type === "movie" || r.media_type === "tv")
-    .slice(0, 8);
+    .slice()
+    .sort((a, b) => {
+      const qa = debounced.trim().toLowerCase();
+      const ta = (a.title ?? (a as any).name ?? "").toLowerCase();
+      const tb = (b.title ?? (b as any).name ?? "").toLowerCase();
+      const score = (title: string) => {
+        if (title === qa) return 0;
+        if (title.startsWith(qa)) return 1;
+        if (title.includes(qa)) return 2;
+        // prefer closer length / year recent
+        return 3;
+      };
+      const sa = score(ta);
+      const sb = score(tb);
+      if (sa !== sb) return sa - sb;
+      const ya = Number((a.release_date ?? a.first_air_date ?? "0").slice(0, 4));
+      const yb = Number((b.release_date ?? b.first_air_date ?? "0").slice(0, 4));
+      return yb - ya;
+    })
+    .slice(0, 12);
 
 
   return (
