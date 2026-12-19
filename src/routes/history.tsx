@@ -33,7 +33,7 @@ function History() {
           <p className="text-center text-muted-foreground py-16">Nothing here yet — start watching!</p>
         )}
         {items.map((it) => (
-          <Link key={it.movie.id} to="/watch/$id" params={{ id: it.movie.id }} className="glass hover-lift rounded-2xl p-3 flex gap-3 items-center">
+          <Link key={it.movie.id} to="/movie/$id" params={{ id: it.movie.id }} className="glass hover-lift rounded-2xl p-3 flex gap-3 items-center">
             <img src={it.movie.poster} alt="" className="w-20 h-28 object-cover rounded-lg" />
             <div className="flex-1 min-w-0">
               <div className="font-semibold truncate">{it.movie.title}</div>

@@ -1,23 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Maximize, Minimize, Pause, Play, Volume2, VolumeX,
-  SkipBack, SkipForward, Settings, Subtitles, PictureInPicture2,
-  ChevronLeft, Gauge,
+  SkipBack, SkipForward, Subtitles, PictureInPicture2,
+  ChevronLeft, X,
 } from "lucide-react";
 
 type Props = {
   src?: string | null;
   poster?: string;
   title?: string;
+  subtitleUrl?: string | null;
   className?: string;
   onBack?: () => void;
 };
 
-/**
- * Cinema-style player UI (Now playing + chrome) with gestures:
- * left swipe = brightness, right = volume, double-tap ±10s.
- */
-export function CustomVideoPlayer({ src, poster, title, className, onBack }: Props) {
+type FitMode = "contain" | "cover" | "fill";
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, onBack }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -29,11 +29,16 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
   const [rate, setRate] = useState(1);
+  const [fit, setFit] = useState<FitMode>("contain");
   const [flashMsg, setFlashMsg] = useState<string | null>(null);
   const [skipFlash, setSkipFlash] = useState<"left" | "right" | null>(null);
   const [showVolBar, setShowVolBar] = useState(false);
   const [showBrightBar, setShowBrightBar] = useState(false);
-  const [showRate, setShowRate] = useState(false);
+  const [showSpeed, setShowSpeed] = useState(false);
+  const [showSubs, setShowSubs] = useState(false);
+  const [showFit, setShowFit] = useState(false);
+  const [subsOn, setSubsOn] = useState(!!subtitleUrl);
+  const [customSubUrl, setCustomSubUrl] = useState(subtitleUrl || "");
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<{ t: number; x: number } | null>(null);
@@ -50,7 +55,9 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
   const bumpUI = () => {
     setShowUI(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setShowUI(false), 3500);
+    hideTimer.current = setTimeout(() => {
+      if (!showSpeed && !showSubs && !showFit) setShowUI(false);
+    }, 3500);
   };
 
   const flash = (msg: string) => {
@@ -64,7 +71,7 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
     if (!v) return;
     v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + sec));
     setSkipFlash(sec < 0 ? "left" : "right");
-    flash(sec < 0 ? "-10s" : "+10s");
+    flash(sec < 0 ? "−10s" : "+10s");
     setTimeout(() => setSkipFlash(null), 450);
     bumpUI();
   };
@@ -107,6 +114,15 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
     };
   }, [src]);
 
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const tracks = v.textTracks;
+    for (let i = 0; i < tracks.length; i++) {
+      tracks[i].mode = subsOn ? "showing" : "hidden";
+    }
+  }, [subsOn, customSubUrl, src]);
+
   const fmt = (s: number) => {
     if (!Number.isFinite(s) || s < 0) return "0:00";
     const h = Math.floor(s / 3600);
@@ -127,25 +143,28 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
   };
 
   const togglePiP = async () => {
-    const v = videoRef.current as any;
+    const v = videoRef.current as HTMLVideoElement & {
+      requestPictureInPicture?: () => Promise<void>;
+    };
     if (!v) return;
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else if (v.requestPictureInPicture) await v.requestPictureInPicture();
-    } catch { flash("PiP not supported"); }
+    } catch {
+      flash("PiP not supported");
+    }
   };
 
-  const cycleRate = () => {
-    const rates = [0.75, 1, 1.25, 1.5, 2];
-    const i = rates.indexOf(rate);
-    const next = rates[(i + 1) % rates.length];
-    if (videoRef.current) videoRef.current.playbackRate = next;
-    setRate(next);
-    flash(`${next}×`);
+  const applyRate = (r: number) => {
+    if (videoRef.current) videoRef.current.playbackRate = r;
+    setRate(r);
+    setShowSpeed(false);
+    flash(`${r}×`);
     bumpUI();
   };
 
   const onTouchStart = (e: React.TouchEvent) => {
+    if (showSpeed || showSubs || showFit) return;
     bumpUI();
     const v = videoRef.current;
     if (!v) return;
@@ -219,9 +238,6 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
       clearTimeout(longPress.current);
       longPress.current = null;
     }
-    if (videoRef.current && videoRef.current.playbackRate === 2 && rate === 2) {
-      // keep if user set 2x via cycle; only reset long-press boost when was temporary
-    }
     gestureRef.current.mode = null;
     setTimeout(() => {
       setShowVolBar(false);
@@ -230,11 +246,13 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
   };
 
   const progress = dur ? (cur / dur) * 100 : 0;
+  const objectFit =
+    fit === "cover" ? "object-cover" : fit === "fill" ? "object-fill" : "object-contain";
 
   return (
     <div
       ref={containerRef}
-      className={`relative w-full bg-black overflow-hidden select-none aspect-video max-h-[92dvh] ${className || ""}`}
+      className={`relative w-full bg-black overflow-hidden select-none aspect-video max-h-[55vh] sm:max-h-[70vh] ${className || ""}`}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
@@ -246,18 +264,29 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
           src={src || undefined}
           poster={poster}
           playsInline
-          className="h-full w-full object-contain bg-black"
+          className={`h-full w-full bg-black ${objectFit}`}
           onClick={(e) => {
             e.stopPropagation();
             togglePlay();
           }}
-        />
+        >
+          {(customSubUrl || subtitleUrl) && (
+            <track
+              kind="subtitles"
+              src={customSubUrl || subtitleUrl || undefined}
+              srcLang="en"
+              label="English"
+              default={subsOn}
+            />
+          )}
+        </video>
       </div>
 
-      {/* Skip flash */}
       {skipFlash && (
         <div
-          className={`pointer-events-none absolute inset-y-0 ${skipFlash === "left" ? "left-0" : "right-0"} w-1/3 flex items-center justify-center bg-black/20`}
+          className={`pointer-events-none absolute inset-y-0 ${
+            skipFlash === "left" ? "left-0" : "right-0"
+          } w-1/3 flex items-center justify-center bg-black/20 z-10`}
         >
           <div className="rounded-full bg-black/55 px-3 py-2 text-sm font-bold text-white backdrop-blur-sm">
             {skipFlash === "left" ? "◀◀ −10s" : "+10s ▶▶"}
@@ -271,7 +300,6 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
           <div className="h-28 w-1.5 rounded-full bg-white/20 overflow-hidden flex flex-col justify-end">
             <div className="w-full bg-primary rounded-full" style={{ height: `${volume * 100}%` }} />
           </div>
-          <span className="text-[10px] text-white font-semibold">{Math.round(volume * 100)}</span>
         </div>
       )}
       {showBrightBar && (
@@ -280,7 +308,6 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
           <div className="h-28 w-1.5 rounded-full bg-white/20 overflow-hidden flex flex-col justify-end">
             <div className="w-full bg-yellow-300 rounded-full" style={{ height: `${brightness * 100}%` }} />
           </div>
-          <span className="text-[10px] text-white font-semibold">{Math.round(brightness * 100)}</span>
         </div>
       )}
 
@@ -290,9 +317,9 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
         </div>
       )}
 
-      {/* TOP chrome */}
+      {/* TOP */}
       <div
-        className={`absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 via-black/30 to-transparent px-3 pt-3 pb-8 transition-opacity ${
+        className={`absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/75 via-black/25 to-transparent px-3 pt-3 pb-8 transition-opacity ${
           showUI ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
@@ -326,7 +353,6 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
         </div>
       </div>
 
-      {/* Center play when paused */}
       {!playing && (
         <button
           type="button"
@@ -338,13 +364,136 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
         </button>
       )}
 
-      {/* BOTTOM chrome */}
+      {/* Speed panel */}
+      {showSpeed && (
+        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3 shadow-2xl">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-white/80">Playback speed</span>
+            <button type="button" onClick={() => setShowSpeed(false)} className="p-1 text-white/60">
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {RATES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => applyRate(r)}
+                className={`rounded-xl py-2 text-sm font-semibold ${
+                  rate === r
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-white/10 text-white hover:bg-white/15"
+                }`}
+              >
+                {r}×
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Fit panel */}
+      {showFit && (
+        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3 shadow-2xl">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-white/80">Video size</span>
+            <button type="button" onClick={() => setShowFit(false)} className="p-1 text-white/60">
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              ["contain", "Fit"],
+              ["cover", "Fill"],
+              ["fill", "Stretch"],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  setFit(mode);
+                  setShowFit(false);
+                  flash(label);
+                }}
+                className={`rounded-xl py-2 text-sm font-semibold ${
+                  fit === mode
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-white/10 text-white hover:bg-white/15"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Subtitles panel */}
+      {showSubs && (
+        <div className="absolute inset-x-4 bottom-24 z-30 rounded-2xl border border-white/15 bg-black/90 backdrop-blur-xl p-3 shadow-2xl max-h-[50%] overflow-y-auto">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-white/80">Subtitles</span>
+            <button type="button" onClick={() => setShowSubs(false)} className="p-1 text-white/60">
+              <X className="size-4" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSubsOn(false);
+              setShowSubs(false);
+            }}
+            className={`w-full text-left rounded-xl px-3 py-2.5 text-sm mb-1 ${
+              !subsOn ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"
+            }`}
+          >
+            Off
+          </button>
+          {(customSubUrl || subtitleUrl) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSubsOn(true);
+                setShowSubs(false);
+              }}
+              className={`w-full text-left rounded-xl px-3 py-2.5 text-sm mb-2 ${
+                subsOn ? "bg-primary text-primary-foreground" : "bg-white/10 text-white"
+              }`}
+            >
+              English
+            </button>
+          )}
+          <p className="text-[10px] text-white/50 mb-1.5">Paste a direct .vtt / .srt subtitle URL</p>
+          <div className="flex gap-2">
+            <input
+              value={customSubUrl}
+              onChange={(e) => setCustomSubUrl(e.target.value)}
+              placeholder="https://…/subtitle.vtt"
+              className="flex-1 rounded-xl bg-white/10 border border-white/10 px-3 py-2 text-xs text-white outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (customSubUrl.trim()) {
+                  setSubsOn(true);
+                  setShowSubs(false);
+                  flash("Subtitles on");
+                }
+              }}
+              className="rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground"
+            >
+              Use
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* BOTTOM */}
       <div
         className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 pb-3 pt-10 transition-opacity ${
           showUI ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        {/* Progress */}
         <div className="flex items-center gap-2 text-[10px] text-white/80 tabular-nums mb-2">
           <span>{fmt(cur)}</span>
           <input
@@ -362,8 +511,7 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
           <span>{fmt(dur)}</span>
         </div>
 
-        {/* Controls row */}
-        <div className="flex items-center gap-1 sm:gap-2 text-white">
+        <div className="flex items-center gap-0.5 sm:gap-1 text-white">
           <button type="button" onClick={() => seekBy(-10)} className="p-2" aria-label="Back 10s">
             <SkipBack className="size-5" />
           </button>
@@ -387,21 +535,51 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
             {muted || volume === 0 ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
           </button>
 
-          <div className="flex-1" />
-
           <button
             type="button"
-            onClick={cycleRate}
+            onClick={() => {
+              setShowSpeed((s) => !s);
+              setShowSubs(false);
+              setShowFit(false);
+              bumpUI();
+            }}
             className="px-2 py-1 rounded-full bg-white/10 text-xs font-semibold min-w-[2.25rem]"
           >
             {rate}×
           </button>
-          <span className="px-2 py-1 rounded-full bg-white/10 text-xs font-medium hidden sm:inline">Auto</span>
-          <button type="button" className="p-2 opacity-80" aria-label="Subtitles">
+
+          {/* Auto only in fullscreen */}
+          {isFullscreen && (
+            <span className="px-2 py-1 rounded-full bg-white/10 text-xs font-medium">Auto</span>
+          )}
+
+          <div className="flex-1" />
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowSubs((s) => !s);
+              setShowSpeed(false);
+              setShowFit(false);
+              bumpUI();
+            }}
+            className={`p-2 ${subsOn ? "text-primary" : "opacity-80"}`}
+            aria-label="Subtitles"
+          >
             <Subtitles className="size-5" />
           </button>
-          <button type="button" className="p-2 opacity-80" aria-label="Settings" onClick={() => setShowRate((s) => !s)}>
-            <Settings className="size-5" />
+          <button
+            type="button"
+            onClick={() => {
+              setShowFit((s) => !s);
+              setShowSpeed(false);
+              setShowSubs(false);
+              bumpUI();
+            }}
+            className="p-2 opacity-80 text-[10px] font-bold uppercase tracking-wide"
+            aria-label="Video size"
+          >
+            {fit === "contain" ? "Fit" : fit === "cover" ? "Fill" : "Str"}
           </button>
           <button type="button" onClick={togglePiP} className="p-2" aria-label="Picture in picture">
             <PictureInPicture2 className="size-5" />
@@ -409,7 +587,7 @@ export function CustomVideoPlayer({ src, poster, title, className, onBack }: Pro
           <button
             type="button"
             onClick={toggleFs}
-            className="size-9 rounded-full bg-primary text-primary-foreground grid place-items-center ml-1"
+            className="size-9 rounded-full bg-primary text-primary-foreground grid place-items-center ml-0.5"
             aria-label="Fullscreen"
           >
             {isFullscreen ? <Minimize className="size-4" /> : <Maximize className="size-4" />}

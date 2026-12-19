@@ -85,7 +85,7 @@ function DownloadedTab() {
           </div>
           <div className="flex flex-col gap-1">
             <Button asChild size="icon" variant="ghost" className="rounded-full">
-              <Link to="/watch/$id" params={{ id: it.movie.id }}><Play /></Link>
+              <Link to="/movie/$id" params={{ id: it.movie.id }}><Play /></Link>
             </Button>
             <Button size="icon" variant="ghost" onClick={() => remove.mutate(it.id)} className="rounded-full text-destructive"><Trash2 /></Button>
           </div>

@@ -204,6 +204,7 @@ function MovieWatchLayout({
         src={playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
+        subtitleUrl={(m as any).subtitleUrl || null}
         onBack={() => {
           try {
             if (window.history.length > 1) window.history.back();

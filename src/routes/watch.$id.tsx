@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, redirect } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useAllMovies, useMovieBySlug } from "@/lib/movies";
 import { useRecordProgress } from "@/lib/user-data";
@@ -15,6 +15,10 @@ import { useQueueDownload } from "@/lib/user-data";
 import { useMovieSources, downloadFromUrl } from "@/lib/movie-sources";
 
 export const Route = createFileRoute("/watch/$id")({
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/movie/$id", params: { id: params.id } });
+  },
+
   head: ({ params }) => ({
     meta: [
       { title: `Watch — D4MOVIES` },

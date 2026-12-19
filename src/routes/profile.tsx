@@ -82,7 +82,7 @@ function Profile() {
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {cont.map(({ movie, progress }) => (
-                <Link key={movie.id} to="/watch/$id" params={{ id: movie.id }} className="glass rounded-2xl overflow-hidden hover-lift">
+                <Link key={movie.id} to="/movie/$id" params={{ id: movie.id }} className="glass rounded-2xl overflow-hidden hover-lift">
                   <img src={movie.backdrop} alt="" className="aspect-video w-full object-cover" />
                   <div className="p-3">
                     <div className="font-semibold text-sm truncate">{movie.title}</div>
