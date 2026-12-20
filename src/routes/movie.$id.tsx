@@ -190,70 +190,44 @@ function MovieWatchLayout({
       return;
     }
 
-    const activeSource: MovieSource = sources.find((s) => s.url === url) ?? {
-      id: "direct",
-      movieId: m.dbId || m.id,
-      url,
-      quality: "480p",
-      label: "Direct",
-      kind: "movie",
-      season: null,
-      episode: null,
-    };
-
-    const fileName = (() => {
-      try {
-        return downloadFileName(m, activeSource as any);
-      } catch {
-        const ext = url.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1] || "mp4";
-        return `${(m.title || "movie").replace(/[^\w\s-]/g, "").trim() || "movie"}.${ext}`;
-      }
-    })();
-
-    // Prefer same-origin proxy so browser treats it as a real download (Content-Disposition)
+    const ext = url.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1]?.toLowerCase() || "mp4";
+    const fileName = `${(m.title || "movie").replace(/[^\w\s-]/g, "").trim() || "movie"}.${ext}`;
     const isR2 = /pub-fefee38fa20a4246bdb8706ddf95c26b\.r2\.dev/i.test(url);
-    const href = isR2 ? movieDownloadUrl(url, fileName) : url;
 
-    toast.message("Starting download…");
+    toast.message("Preparing download…");
 
     try {
-      if (isR2) {
-        const a = document.createElement("a");
-        a.href = href;
-        a.download = fileName;
-        a.rel = "noopener";
-        // same-origin proxy — do NOT open _blank (that navigates away)
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        toast.success("Download started");
-        return;
-      }
+      // Same-origin proxy sets Content-Disposition so the browser saves the file
+      const fetchUrl = isR2
+        ? `/api/movie-download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(fileName)}`
+        : url;
 
-      // Cross-origin non-R2: fetch blob then save
-      const res = await fetch(url, { mode: "cors" });
+      const res = await fetch(fetchUrl);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;
       a.download = fileName;
+      a.rel = "noopener";
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
       toast.success("Download started");
     } catch (err) {
-      // Last resort: open in new tab (user can long-press save)
+      console.error(err);
+      // Fallback: direct anchor without _blank for R2 proxy
       const a = document.createElement("a");
-      a.href = href;
+      a.href = isR2
+        ? `/api/movie-download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(fileName)}`
+        : url;
       a.download = fileName;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
+      a.rel = "noopener";
       document.body.appendChild(a);
       a.click();
       a.remove();
-      toast.message("Opened file — use Save if download did not start");
+      toast.message("Download triggered — check your downloads folder");
     }
   };
 

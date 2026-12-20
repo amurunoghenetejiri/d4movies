@@ -44,9 +44,10 @@ export const CATALOG_META: Record<
   },
   anime: {
     title: "Latest Anime",
-    subtitle: "Trending & new seasons",
+    subtitle: "Japanese anime series & films",
     localCategories: ["Anime"],
-    keywords: /anime|animation|manga/i,
+    // Do NOT match generic "Animation" (Hollywood cartoons)
+    keywords: /\banime\b|manga|japanese/i,
   },
 };
 
@@ -57,11 +58,16 @@ export function isCatalogSlug(s: string): s is CatalogSlug {
 export function matchLocalMovies(movies: Movie[], slug: CatalogSlug): Movie[] {
   const meta = CATALOG_META[slug];
   return movies.filter((m) => {
+    // Strict anime: only Japanese anime — never Hollywood Animation (e.g. Wildwood)
+    if (slug === "anime") {
+      if (m.category === "Anime") return true;
+      const text = `${m.language || ""} ${m.country || ""} ${m.genres.join(" ")} ${m.title}`;
+      return /\banime\b/i.test(text) || /\bjapan(ese)?\b/i.test(m.country || "") || /\bjapanese\b/i.test(m.language || "");
+    }
     if (meta.localCategories.includes(m.category)) return true;
     if (meta.keywords.test(m.category)) return true;
     if (m.genres.some((g) => meta.keywords.test(g))) return true;
     if (meta.keywords.test(m.country || "")) return true;
-    if (slug === "anime" && /animation/i.test(m.genres.join(" "))) return true;
     return false;
   });
 }

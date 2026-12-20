@@ -165,14 +165,14 @@ function Home() {
           <MovieRow title="For You" subtitle="Picked for your taste" movies={movies.slice(0, 7)} />
         )}
 
-        {/* World cinema categories — local playable titles first, then API */}
+        <TmdbRow title="Trending" subtitle="Hot right now" items={rowTrending.trendingU} loading={trending.isLoading} />
+        <TmdbRow title="Popular Movies" subtitle="The crowd favorites" items={rowTrending.popularU} loading={popular.isLoading} />
+
+        {/* World cinema — after Trending / Popular */}
         <CatalogRow slug="nollywood" />
         <CatalogRow slug="k-drama" />
         <CatalogRow slug="c-drama" />
         <CatalogRow slug="anime" />
-
-        <TmdbRow title="Trending" subtitle="Hot right now" items={rowTrending.trendingU} loading={trending.isLoading} />
-        <TmdbRow title="Popular Movies" subtitle="The crowd favorites" items={rowTrending.popularU} loading={popular.isLoading} />
         <TmdbRow title="Top Rated" subtitle="Critically acclaimed" items={rowTrending.topU} loading={topRated.isLoading} />
         <TmdbRow title="Now Playing" subtitle="In theaters right now" items={rowTrending.nowU} loading={nowPlaying.isLoading} />
         <TmdbRow title="Coming Soon" subtitle="On the horizon" items={rowTrending.upU} loading={upcoming.isLoading} />
