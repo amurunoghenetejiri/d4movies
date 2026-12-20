@@ -19,10 +19,8 @@ const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 /**
  * MovieBox-style player
- * Portrait: bottom progress + pause | PiP | fullscreen
- * Landscape FS: vertical progress LEFT, side controls, title RIGHT
- * Double-tap LEFT −10s / RIGHT +10s (side flash only); center = play/pause
- * Volume (right swipe) / brightness (left swipe) → center pill like MovieBox
+ * Portrait: play | slim track (white) + filled gradient only on watched | time | PiP | FS
+ * Landscape FS: left vertical rail
  */
 export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, onBack }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -141,6 +139,18 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
     return `${m}:${sec.toString().padStart(2, "0")}`;
   };
 
+  /** MovieBox timer: 0:00/1:34:17 style */
+  const fmtClock = (s: number) => {
+    if (!Number.isFinite(s) || s < 0) return "00:00";
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = Math.floor(s % 60);
+    if (h > 0) {
+      return `${h}:${m.toString().padStart(2, "0")}:${sec.toString().padStart(2, "0")}`;
+    }
+    return `${m.toString().padStart(2, "0")}:${sec.toString().padStart(2, "0")}`;
+  };
+
   const lockLandscape = async () => {
     try {
       const o: any = screen.orientation;
@@ -205,6 +215,17 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
     setCur(t);
   };
 
+  const onBarPointer = (e: React.PointerEvent<HTMLDivElement>, vertical = false) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    let ratio: number;
+    if (vertical) {
+      ratio = 1 - (e.clientY - rect.top) / rect.height;
+    } else {
+      ratio = (e.clientX - rect.left) / rect.width;
+    }
+    seekToRatio(Math.max(0, Math.min(1, ratio)));
+  };
+
   const onTouchStart = (e: React.TouchEvent) => {
     if (showSpeed || showSubs || showFit) return;
     bumpUI();
@@ -216,7 +237,6 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
     const relX = t.clientX - rect.left;
     const third = rect.width / 3;
 
-    // Double-tap: LEFT = −10, RIGHT = +10, CENTER = play/pause — never center seek flash
     if (lastTap.current && now - lastTap.current.t < 300 && Math.abs(lastTap.current.x - t.clientX) < 50) {
       if (relX < third) seekBy(-10);
       else if (relX > third * 2) seekBy(10);
@@ -291,7 +311,6 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
       clearTimeout(longPress.current);
       longPress.current = null;
     }
-    // restore rate after long-press 2x hold
     if (videoRef.current && rate === 2 && prevRate.current !== 2) {
       videoRef.current.playbackRate = prevRate.current || 1;
       setRate(prevRate.current || 1);
@@ -307,6 +326,64 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
   const progress = dur ? (cur / dur) * 100 : 0;
   const objectFit =
     fit === "cover" ? "object-cover" : fit === "fill" ? "object-fill" : "object-contain";
+
+  /** Slim progress: white track, gradient only on watched portion */
+  const ProgressBar = ({ vertical = false }: { vertical?: boolean }) => {
+    if (vertical) {
+      return (
+        <div
+          className="relative h-full w-1.5 rounded-full bg-white/30 touch-none cursor-pointer"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setScrubbing(true);
+            onBarPointer(e, true);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons) onBarPointer(e, true);
+          }}
+          onPointerUp={() => setScrubbing(false)}
+        >
+          <div
+            className="absolute bottom-0 left-0 right-0 rounded-full"
+            style={{
+              height: `${progress}%`,
+              background: "linear-gradient(180deg, #FFD700 0%, #00C853 100%)",
+            }}
+          />
+          <div
+            className="absolute left-1/2 size-3 -translate-x-1/2 rounded-full bg-white shadow"
+            style={{ bottom: `calc(${progress}% - 6px)` }}
+          />
+        </div>
+      );
+    }
+    return (
+      <div
+        className="relative h-[3px] flex-1 rounded-full bg-white/35 touch-none cursor-pointer"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setScrubbing(true);
+          onBarPointer(e, false);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons) onBarPointer(e, false);
+        }}
+        onPointerUp={() => setScrubbing(false)}
+      >
+        <div
+          className="absolute inset-y-0 left-0 rounded-full"
+          style={{
+            width: `${progress}%`,
+            background: "linear-gradient(90deg, #00C853 0%, #FFD700 100%)",
+          }}
+        />
+        <div
+          className="absolute top-1/2 size-[11px] -translate-y-1/2 rounded-full bg-white shadow-md"
+          style={{ left: `calc(${progress}% - 5px)` }}
+        />
+      </div>
+    );
+  };
 
   return (
     <div
@@ -343,12 +420,10 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
         </video>
       </div>
 
-      {/* Side-only skip flashes (never center) */}
       {skipFlash === "left" && (
         <div className="pointer-events-none absolute inset-y-0 left-0 z-20 flex w-[32%] items-center justify-center bg-gradient-to-r from-black/45 to-transparent">
           <div className="flex flex-col items-center gap-1 text-white">
             <span className="text-2xl font-bold">−10</span>
-            <span className="text-[10px] opacity-80">seconds</span>
           </div>
         </div>
       )}
@@ -356,12 +431,10 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
         <div className="pointer-events-none absolute inset-y-0 right-0 z-20 flex w-[32%] items-center justify-center bg-gradient-to-l from-black/45 to-transparent">
           <div className="flex flex-col items-center gap-1 text-white">
             <span className="text-2xl font-bold">+10</span>
-            <span className="text-[10px] opacity-80">seconds</span>
           </div>
         </div>
       )}
 
-      {/* MovieBox center volume — horizontal pill */}
       {showVolBar && (
         <div className="pointer-events-none absolute left-1/2 top-[42%] z-30 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/75 px-3 py-2 backdrop-blur-md shadow-lg">
           <Volume2 className="size-4 text-white shrink-0" />
@@ -370,7 +443,6 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
           </div>
         </div>
       )}
-      {/* Brightness — vertical pill like MovieBox */}
       {showBrightBar && (
         <div className="pointer-events-none absolute left-1/2 top-[42%] z-30 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-3 backdrop-blur-md shadow-lg">
           <div className="size-3.5 rounded-full border-2 border-yellow-200" />
@@ -386,14 +458,14 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
         </div>
       )}
 
-      {/* ===== PORTRAIT / INLINE — MovieBox bottom bar ===== */}
+      {/* ===== PORTRAIT — MovieBox chrome ===== */}
       {!isFullscreen && (
         <>
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className={`absolute left-3 top-3 z-20 size-9 rounded-full bg-black/40 backdrop-blur grid place-items-center text-white transition-opacity ${
+              className={`absolute left-3 top-3 z-20 size-9 rounded-full bg-black/45 backdrop-blur grid place-items-center text-white transition-opacity ${
                 showUI ? "opacity-100" : "opacity-0 pointer-events-none"
               }`}
               aria-label="Back"
@@ -406,55 +478,48 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
             <button
               type="button"
               onClick={togglePlay}
-              className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/45 text-white grid place-items-center backdrop-blur-sm"
+              className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/50 text-white grid place-items-center backdrop-blur-sm"
               aria-label="Play"
             >
               <Play className="size-7 fill-current ml-0.5" />
             </button>
           )}
 
+          {/* Single row: play | slim bar | time | PiP | FS  — like MovieBox / Other Mommy */}
           <div
-            className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/40 to-transparent px-3 pb-2.5 pt-10 transition-opacity ${
+            className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3 pb-2.5 pt-8 transition-opacity ${
               showUI ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
           >
-            <div className="flex items-center gap-2 mb-1.5">
-              <input
-                type="range"
-                min={0}
-                max={1000}
-                value={Math.round(progress * 10)}
-                onChange={(e) => seekToRatio(+e.target.value / 1000)}
-                onMouseDown={() => setScrubbing(true)}
-                onMouseUp={() => setScrubbing(false)}
-                onTouchStart={() => setScrubbing(true)}
-                onTouchEnd={() => setScrubbing(false)}
-                className="player-progress flex-1 h-1.5 cursor-pointer"
-              />
-              <span className="text-[10px] text-white/85 tabular-nums shrink-0">
-                {fmt(cur)}/{fmt(dur)}
+            <div className="flex items-center gap-2.5 text-white">
+              <button type="button" onClick={togglePlay} className="shrink-0 p-0.5" aria-label="Play/Pause">
+                {playing ? (
+                  <Pause className="size-[18px] fill-current" />
+                ) : (
+                  <Play className="size-[18px] fill-current" />
+                )}
+              </button>
+
+              <ProgressBar />
+
+              <span className="shrink-0 text-[11px] tabular-nums text-white/90 tracking-tight">
+                {fmtClock(cur)}/{fmtClock(dur)}
               </span>
-            </div>
-            <div className="flex items-center text-white">
-              <button type="button" onClick={togglePlay} className="p-1.5" aria-label="Play/Pause">
-                {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
+
+              <button type="button" onClick={togglePiP} className="shrink-0 p-0.5 opacity-95" aria-label="PiP">
+                <PictureInPicture2 className="size-[18px]" />
               </button>
-              <div className="flex-1" />
-              <button type="button" onClick={togglePiP} className="p-1.5 opacity-90" aria-label="PiP">
-                <PictureInPicture2 className="size-5" />
-              </button>
-              <button type="button" onClick={toggleFs} className="p-1.5" aria-label="Fullscreen">
-                <Maximize className="size-5" />
+              <button type="button" onClick={toggleFs} className="shrink-0 p-0.5" aria-label="Fullscreen">
+                <Maximize className="size-[18px]" />
               </button>
             </div>
           </div>
         </>
       )}
 
-      {/* ===== FULLSCREEN LANDSCAPE — left rail like MovieBox ===== */}
+      {/* ===== FULLSCREEN LANDSCAPE ===== */}
       {isFullscreen && (
         <>
-          {/* Title vertical on RIGHT */}
           <div
             className={`absolute right-4 top-1/2 z-20 -translate-y-1/2 transition-opacity ${
               showUI ? "opacity-100" : "opacity-0 pointer-events-none"
@@ -468,20 +533,19 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
             </p>
           </div>
 
-          {/* LEFT: play + progress vertical + tools */}
           <div
-            className={`absolute left-0 inset-y-0 z-20 flex items-stretch gap-0.5 pl-1.5 py-4 transition-opacity ${
+            className={`absolute left-0 inset-y-0 z-20 flex items-stretch gap-2 pl-2 py-5 transition-opacity ${
               showUI ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
           >
-            <div className="flex flex-col items-center justify-between text-white py-1 w-10">
-              <button type="button" onClick={togglePlay} className="p-2">
+            <div className="flex flex-col items-center justify-between text-white py-1 w-9">
+              <button type="button" onClick={togglePlay} className="p-1.5">
                 {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
               </button>
-              <button type="button" onClick={() => seekBy(-10)} className="p-2">
+              <button type="button" onClick={() => seekBy(-10)} className="p-1.5">
                 <SkipBack className="size-4" />
               </button>
-              <button type="button" onClick={() => seekBy(10)} className="p-2">
+              <button type="button" onClick={() => seekBy(10)} className="p-1.5">
                 <SkipForward className="size-4" />
               </button>
               <button
@@ -492,7 +556,7 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                   v.muted = !v.muted;
                   setMuted(v.muted);
                 }}
-                className="p-2"
+                className="p-1.5"
               >
                 {muted || volume === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
               </button>
@@ -503,7 +567,7 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                   setShowSubs(false);
                   setShowFit(false);
                 }}
-                className="rounded-full bg-white/15 px-2 py-1 text-[10px] font-bold"
+                className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold"
               >
                 {rate}×
               </button>
@@ -515,7 +579,7 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                   setShowSpeed(false);
                   setShowSubs(false);
                 }}
-                className="p-2 text-[10px] font-bold uppercase"
+                className="p-1.5 text-[10px] font-bold uppercase"
               >
                 Fit
               </button>
@@ -526,48 +590,33 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                   setShowSpeed(false);
                   setShowFit(false);
                 }}
-                className={`p-2 ${subsOn ? "text-primary" : ""}`}
+                className={`p-1.5 ${subsOn ? "text-primary" : ""}`}
               >
                 <Subtitles className="size-4" />
               </button>
-              <button type="button" onClick={togglePiP} className="p-2">
+              <button type="button" onClick={togglePiP} className="p-1.5">
                 <PictureInPicture2 className="size-4" />
               </button>
-              <button type="button" onClick={toggleFs} className="size-9 rounded-full bg-white/15 grid place-items-center">
+              <button type="button" onClick={toggleFs} className="size-8 rounded-full bg-white/15 grid place-items-center">
                 <Minimize className="size-4" />
               </button>
             </div>
 
-            {/* Vertical progress */}
-            <div className="relative flex w-7 flex-col items-center justify-center">
+            <div className="relative flex w-6 flex-col items-center justify-center py-6">
               <span
                 className="mb-1 text-[9px] text-white/80 tabular-nums"
                 style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
               >
-                {fmt(cur)}
+                {fmtClock(cur)}
               </span>
-              <div className="relative flex-1 w-full flex items-center justify-center min-h-[40vh]">
-                <input
-                  type="range"
-                  min={0}
-                  max={1000}
-                  value={Math.round(progress * 10)}
-                  onChange={(e) => seekToRatio(+e.target.value / 1000)}
-                  onMouseDown={() => setScrubbing(true)}
-                  onMouseUp={() => setScrubbing(false)}
-                  onTouchStart={(e) => {
-                    e.stopPropagation();
-                    setScrubbing(true);
-                  }}
-                  onTouchEnd={() => setScrubbing(false)}
-                  className="player-progress-v h-1.5 w-[min(55vh,420px)] origin-center -rotate-90 cursor-pointer"
-                />
+              <div className="relative flex-1 w-full flex justify-center min-h-[40vh] py-2">
+                <ProgressBar vertical />
               </div>
               <span
                 className="mt-1 text-[9px] text-white/80 tabular-nums"
                 style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
               >
-                {fmt(dur)}
+                {fmtClock(dur)}
               </span>
             </div>
           </div>

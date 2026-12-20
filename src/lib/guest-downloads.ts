@@ -1,6 +1,5 @@
 /**
- * Guest (no-login) download queue with progress — stored in localStorage.
- * Works for R2 links via /api/movie-download proxy.
+ * Guest (no-login) download queue with live progress + speed.
  */
 
 export type GuestDownload = {
@@ -12,16 +11,18 @@ export type GuestDownload = {
   sourceUrl: string;
   fileName: string;
   status: "queued" | "downloading" | "ready" | "error";
-  progress: number; // 0-100
+  progress: number;
   downloadedBytes: number;
   totalBytes: number | null;
+  speedBps: number;
   error?: string;
   createdAt: string;
-  blobUrl?: string; // only in memory while session alive
 };
 
 const KEY = "d4movies_guest_downloads_v1";
 const listeners = new Set<() => void>();
+const controllers = new Map<string, AbortController>();
+const blobUrls = new Map<string, string>();
 
 function read(): GuestDownload[] {
   try {
@@ -34,9 +35,7 @@ function read(): GuestDownload[] {
 }
 
 function write(items: GuestDownload[]) {
-  // Don't persist blobUrl
-  const safe = items.map(({ blobUrl, ...rest }) => rest);
-  localStorage.setItem(KEY, JSON.stringify(safe));
+  localStorage.setItem(KEY, JSON.stringify(items));
   listeners.forEach((fn) => fn());
 }
 
@@ -50,9 +49,7 @@ export function listGuestDownloads(): GuestDownload[] {
 }
 
 export function removeGuestDownload(id: string) {
-  const items = read().filter((x) => x.id !== id);
-  write(items);
-  // abort in-flight if any
+  write(read().filter((x) => x.id !== id));
   const ctrl = controllers.get(id);
   if (ctrl) {
     ctrl.abort();
@@ -64,9 +61,6 @@ export function removeGuestDownload(id: string) {
     blobUrls.delete(id);
   }
 }
-
-const controllers = new Map<string, AbortController>();
-const blobUrls = new Map<string, string>();
 
 export function getGuestBlobUrl(id: string): string | undefined {
   return blobUrls.get(id);
@@ -80,6 +74,19 @@ function patch(id: string, partial: Partial<GuestDownload>) {
   write(items);
 }
 
+function safeName(title: string, url: string) {
+  const ext = url.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1]?.toLowerCase() || "mp4";
+  const base = (title || "movie").replace(/[^\w\s-]/g, "").trim() || "movie";
+  return `${base}.${ext}`;
+}
+
+function proxyUrl(sourceUrl: string, fileName: string) {
+  if (/pub-fefee38fa20a4246bdb8706ddf95c26b\.r2\.dev/i.test(sourceUrl)) {
+    return `/api/movie-download?url=${encodeURIComponent(sourceUrl)}&filename=${encodeURIComponent(fileName)}`;
+  }
+  return sourceUrl;
+}
+
 export function enqueueGuestDownload(input: {
   title: string;
   poster?: string;
@@ -88,11 +95,7 @@ export function enqueueGuestDownload(input: {
   sourceUrl: string;
   fileName?: string;
 }): string {
-  const ext = input.sourceUrl.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1]?.toLowerCase() || "mp4";
-  const fileName =
-    input.fileName ||
-    `${(input.title || "movie").replace(/[^\w\s-]/g, "").trim() || "movie"}.${ext}`;
-
+  const fileName = input.fileName || safeName(input.title, input.sourceUrl);
   const id = `gd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const item: GuestDownload = {
     id,
@@ -106,35 +109,30 @@ export function enqueueGuestDownload(input: {
     progress: 0,
     downloadedBytes: 0,
     totalBytes: null,
+    speedBps: 0,
     createdAt: new Date().toISOString(),
   };
-  const items = [item, ...read()].slice(0, 40);
-  write(items);
+  write([item, ...read()].slice(0, 40));
   void runDownload(id);
   return id;
 }
 
-function proxyUrl(sourceUrl: string, fileName: string) {
-  const isR2 = /pub-fefee38fa20a4246bdb8706ddf95c26b\.r2\.dev/i.test(sourceUrl);
-  if (isR2) {
-    return `/api/movie-download?url=${encodeURIComponent(sourceUrl)}&filename=${encodeURIComponent(fileName)}`;
-  }
-  return sourceUrl;
-}
-
 async function runDownload(id: string) {
-  const items = read();
-  const item = items.find((x) => x.id === id);
+  const item = read().find((x) => x.id === id);
   if (!item) return;
 
   const ctrl = new AbortController();
   controllers.set(id, ctrl);
-  patch(id, { status: "downloading", progress: 0, error: undefined });
+  patch(id, { status: "downloading", progress: 0, error: undefined, speedBps: 0 });
+
+  const url = proxyUrl(item.sourceUrl, item.fileName);
+  const started = Date.now();
+  let lastBytes = 0;
+  let lastTick = started;
 
   try {
-    const url = proxyUrl(item.sourceUrl, item.fileName);
     const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
 
     const total = Number(res.headers.get("content-length") || 0) || null;
     patch(id, { totalBytes: total });
@@ -154,25 +152,61 @@ async function runDownload(id: string) {
       if (value) {
         chunks.push(value);
         received += value.length;
-        const progress = total ? Math.min(99, Math.round((received / total) * 100)) : Math.min(95, Math.round(received / 1_000_000));
-        patch(id, { downloadedBytes: received, progress, totalBytes: total });
+        const now = Date.now();
+        const dt = (now - lastTick) / 1000;
+        let speed = 0;
+        if (dt >= 0.4) {
+          speed = (received - lastBytes) / dt;
+          lastBytes = received;
+          lastTick = now;
+        }
+        const progress = total
+          ? Math.min(99, Math.round((received / total) * 100))
+          : Math.min(95, Math.round(received / 500_000));
+        patch(id, {
+          downloadedBytes: received,
+          progress,
+          totalBytes: total,
+          ...(speed > 0 ? { speedBps: speed } : {}),
+        });
       }
     }
 
-    // Merge chunks
     const merged = new Uint8Array(received);
     let offset = 0;
     for (const c of chunks) {
       merged.set(c, offset);
       offset += c.length;
     }
-    const blob = new Blob([merged], { type: "video/mp4" });
+    const blob = new Blob([merged], { type: "application/octet-stream" });
     finishWithBlob(id, blob, item.fileName);
   } catch (e: any) {
     if (e?.name === "AbortError") {
-      patch(id, { status: "error", error: "Cancelled" });
+      patch(id, { status: "error", error: "Cancelled", speedBps: 0 });
     } else {
-      patch(id, { status: "error", error: String(e?.message || e), progress: 0 });
+      // Fallback: open proxy/direct as browser download without progress
+      try {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = item.fileName;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        patch(id, {
+          status: "ready",
+          progress: 100,
+          error: undefined,
+          speedBps: 0,
+        });
+      } catch {
+        patch(id, {
+          status: "error",
+          error: String(e?.message || e),
+          progress: 0,
+          speedBps: 0,
+        });
+      }
     }
   } finally {
     controllers.delete(id);
@@ -182,9 +216,12 @@ async function runDownload(id: string) {
 function finishWithBlob(id: string, blob: Blob, fileName: string) {
   const objectUrl = URL.createObjectURL(blob);
   blobUrls.set(id, objectUrl);
-  patch(id, { status: "ready", progress: 100, downloadedBytes: blob.size });
-
-  // Trigger browser save
+  patch(id, {
+    status: "ready",
+    progress: 100,
+    downloadedBytes: blob.size,
+    speedBps: 0,
+  });
   const a = document.createElement("a");
   a.href = objectUrl;
   a.download = fileName;
@@ -195,7 +232,7 @@ function finishWithBlob(id: string, blob: Blob, fileName: string) {
 }
 
 export function formatBytes(n: number) {
-  if (!n) return "0 B";
+  if (!n || n < 0) return "0 B";
   const u = ["B", "KB", "MB", "GB"];
   let i = 0;
   let v = n;
@@ -204,4 +241,9 @@ export function formatBytes(n: number) {
     i++;
   }
   return `${v.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
+}
+
+export function formatSpeed(bps: number) {
+  if (!bps || bps < 1) return "—";
+  return `${formatBytes(bps)}/s`;
 }

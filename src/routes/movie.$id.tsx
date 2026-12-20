@@ -19,6 +19,7 @@ import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/t
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
 import {
   useComments,
   useDeleteComment,
@@ -35,13 +36,56 @@ import {
 } from "@/lib/user-data";
 
 export const Route = createFileRoute("/movie/$id")({
-  head: ({ params }) => ({
-    meta: [
-      { title: `Movie — D4TECH Movies` },
-      { property: "og:url", content: `/movie/${params.id}` },
-    ],
-    links: [{ rel: "canonical", href: `/movie/${params.id}` }],
-  }),
+  loader: async ({ params }) => {
+    try {
+      const { data } = await supabase
+        .from("movies")
+        .select("slug, title, description, poster, backdrop, release_year, rating, genres")
+        .eq("slug", params.id)
+        .maybeSingle();
+      return data ?? null;
+    } catch {
+      return null;
+    }
+  },
+  head: ({ params, loaderData }) => {
+    const m = loaderData as {
+      title?: string;
+      description?: string;
+      poster?: string | null;
+      backdrop?: string | null;
+      release_year?: number;
+      rating?: number;
+      genres?: string[];
+    } | null;
+    const title = m?.title ? `${m.title} — D4MOVIES` : "Movie — D4MOVIES";
+    const desc =
+      (m?.description || "").slice(0, 180) ||
+      "Stream and download on D4MOVIES — Stream. Discover. Enjoy.";
+    const image = m?.poster || m?.backdrop || "https://d4movies.vercel.app/og-default.png";
+    const url = `https://d4movies.vercel.app/movie/${params.id}`;
+    return {
+      meta: [
+        { title },
+        { name: "description", content: desc },
+        { property: "og:type", content: "video.movie" },
+        { property: "og:site_name", content: "D4MOVIES" },
+        { property: "og:title", content: m?.title || "D4MOVIES" },
+        { property: "og:description", content: desc },
+        { property: "og:url", content: url },
+        { property: "og:image", content: image },
+        { property: "og:image:secure_url", content: image },
+        { property: "og:image:width", content: "600" },
+        { property: "og:image:height", content: "900" },
+        { property: "og:image:alt", content: m?.title || "D4MOVIES" },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: m?.title || "D4MOVIES" },
+        { name: "twitter:description", content: desc },
+        { name: "twitter:image", content: image },
+      ],
+      links: [{ rel: "canonical", href: `/movie/${params.id}` }],
+    };
+  },
   component: Details,
   errorComponent: ({ error }) => (
     <AppShell immersive>
@@ -189,16 +233,22 @@ function MovieWatchLayout({
       toast.error("No download link yet");
       return;
     }
-    const params = new URLSearchParams({
+    const payload = {
       start: "1",
       title: m.title || "Movie",
       url,
       poster: m.poster || m.backdrop || "",
       year: String(m.year || ""),
       quality: m.quality || "HD",
-    });
-    // Navigate to downloads page — no login required; progress shown there
-    window.location.href = `/downloads?${params.toString()}`;
+    };
+    try {
+      sessionStorage.setItem("d4_pending_download", JSON.stringify(payload));
+    } catch {
+      /* ignore */
+    }
+    const params = new URLSearchParams(payload);
+    // Full navigation so download page always boots cleanly
+    window.location.assign(`/downloads?${params.toString()}`);
   };
 
   return (
