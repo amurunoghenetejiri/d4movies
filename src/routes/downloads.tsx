@@ -4,7 +4,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import {
   Download, Trash2, Loader2, Pause, Play, MoreVertical,
-  Link2, Info, ExternalLink, Star,
+  Info, ExternalLink, Star,
 } from "lucide-react";
 import {
   listGuestDownloads,
@@ -13,6 +13,7 @@ import {
   enqueueGuestDownload,
   pauseGuestDownload,
   resumeGuestDownload,
+  getGuestBlobUrl,
   formatBytes,
   formatSpeed,
   type GuestDownload,
@@ -428,19 +429,31 @@ function DownloadCard({
               }}
             />
             <MenuItem
-              icon={<Download className="size-4" />}
-              label="Go to Download Page"
+              icon={<Download className="size-4 text-primary" />}
+              label="Save to Phone"
               onClick={() => {
-                onCloseMenu();
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-            />
-            <MenuItem
-              icon={<Link2 className="size-4" />}
-              label="Download Source"
-              onClick={() => {
-                navigator.clipboard?.writeText(item.sourceUrl);
-                toast.success("Link copied");
+                const name = item.fileName?.replace(/\.mkv$/i, ".mp4") || `${item.title || "movie"}.mp4`;
+                const blobUrl = getGuestBlobUrl(item.id);
+                const a = document.createElement("a");
+                a.rel = "noopener";
+                a.download = name.endsWith(".mp4") || name.endsWith(".webm") || name.endsWith(".m4v")
+                  ? name
+                  : `${name.replace(/\.[^.]+$/, "")}.mp4`;
+                if (blobUrl) {
+                  a.href = blobUrl;
+                  a.type = "video/mp4";
+                } else {
+                  // Fall back to proxy / source so the phone still gets a file
+                  const q = new URLSearchParams({
+                    url: item.sourceUrl,
+                    filename: a.download,
+                  });
+                  a.href = `/api/movie-download?${q.toString()}`;
+                }
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                toast.success("Saving to phone…");
                 onCloseMenu();
               }}
             />

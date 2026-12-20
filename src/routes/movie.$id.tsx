@@ -259,10 +259,10 @@ function MovieWatchLayout({
 
   return (
     <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
-      {/* Fixed player stays at top; spacer keeps page content below it */}
+      {/* Sticky player: stays at top while only page content scrolls */}
       <CustomVideoPlayer
         key={m.id}
-        sticky={false}
+        sticky
         src={playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
@@ -276,10 +276,6 @@ function MovieWatchLayout({
             window.location.href = "/";
           }
         }}
-      />
-      <div
-        aria-hidden
-        className="w-full aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[58vh] lg:max-h-[64vh]"
       />
 
       <div className="px-3 pt-3 max-w-5xl mx-auto w-full">

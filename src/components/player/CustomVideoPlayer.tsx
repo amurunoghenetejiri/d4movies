@@ -228,7 +228,7 @@ export function CustomVideoPlayer({
     const rect = containerRef.current!.getBoundingClientRect();
     const now = Date.now();
     const relX = e.clientX - rect.left;
-    if (lastTap.current && now - lastTap.current.t < 380 && Math.abs(lastTap.current.x - e.clientX) < 80) {
+    if (lastTap.current && now - lastTap.current.t < 420 && Math.abs(lastTap.current.x - e.clientX) < 100) {
       const third = rect.width / 3;
       if (relX < third) seekBy(-10);
       else if (relX > third * 2) seekBy(10);
@@ -272,7 +272,8 @@ export function CustomVideoPlayer({
       if (longPress.current) { clearTimeout(longPress.current); longPress.current = null; }
       if (Math.abs(dy) > Math.abs(dx) * 1.05) {
         const rect = containerRef.current!.getBoundingClientRect();
-        g.mode = e.clientX - rect.left < rect.width / 2 ? "vol" : "brightness";
+        // Left half = brightness, right half = volume (swipe up increases)
+        g.mode = e.clientX - rect.left < rect.width / 2 ? "brightness" : "vol";
       } else {
         g.mode = "seek";
         setScrubbing(true);
@@ -280,12 +281,12 @@ export function CustomVideoPlayer({
     }
     if (g.mode === "vol") {
       e.preventDefault();
-      applyVolume(g.startVol - dy / 180);
+      applyVolume(g.startVol - dy / 160);
       setShowVol(true);
       setShowBright(false);
     } else if (g.mode === "brightness") {
       e.preventDefault();
-      setBrightness(Math.max(0.3, Math.min(1.5, g.startBright - dy / 180)));
+      setBrightness(Math.max(0.3, Math.min(1.5, g.startBright - dy / 160)));
       setShowBright(true);
       setShowVol(false);
     } else if (g.mode === "seek") {
@@ -364,7 +365,7 @@ export function CustomVideoPlayer({
       ref={containerRef}
       className={`relative w-full bg-black overflow-hidden select-none ${
         !isFullscreen
-          ? "fixed top-0 left-0 right-0 z-40 aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[58vh] lg:max-h-[64vh]"
+          ? `${sticky ? "sticky top-0 z-40" : ""} aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[58vh] lg:max-h-[64vh]`
           : "fixed inset-0 z-[100] h-[100dvh] w-screen !max-h-none !aspect-auto"
       } ${className || ""}`}
     >
@@ -453,28 +454,28 @@ export function CustomVideoPlayer({
         <button
           type="button"
           onClick={() => setLocked(false)}
-          className="absolute right-3 top-3 z-40 size-11 rounded-full bg-black/50 grid place-items-center text-white"
+          className="pointer-events-auto absolute right-3 top-3 z-40 size-11 rounded-full bg-black/50 grid place-items-center text-white"
           aria-label="Unlock"
         >
           <Unlock className="size-5" />
         </button>
       )}
       {!locked && (
-        <div className={`absolute inset-0 z-30 transition-opacity duration-200 ${showUI ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+        <div className={`absolute inset-0 z-30 transition-opacity duration-200 pointer-events-none ${showUI ? "opacity-100" : "opacity-0"}`}>
           {!isFullscreen && (
             <>
               <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
               {onBack && (
-                <button type="button" onClick={(e) => { e.stopPropagation(); onBack(); }} className="absolute left-2.5 top-2.5 size-10 rounded-full bg-black/50 grid place-items-center text-white" aria-label="Back">
+                <button type="button" onClick={(e) => { e.stopPropagation(); onBack(); }} className="pointer-events-auto absolute left-2.5 top-2.5 size-10 rounded-full bg-black/50 grid place-items-center text-white" aria-label="Back">
                   <ArrowLeft className="size-5" />
                 </button>
               )}
               {!playing && (
-                <button type="button" onClick={togglePlay} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/55 text-white grid place-items-center" aria-label="Play">
+                <button type="button" onClick={togglePlay} className="pointer-events-auto absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/55 text-white grid place-items-center" aria-label="Play">
                   <Play className="size-7 fill-current ml-0.5" />
                 </button>
               )}
-              <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5 pt-2">
+              <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5 pt-2 pointer-events-auto">
                 <div className="flex items-center gap-2.5 text-white">
                   <button type="button" onClick={togglePlay} className="shrink-0 p-1.5 -m-1" aria-label="Play/Pause">
                     {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
@@ -494,7 +495,7 @@ export function CustomVideoPlayer({
             <>
               <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/80 to-transparent pointer-events-none" />
               <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/90 to-transparent pointer-events-none" />
-              <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-3 pt-3">
+              <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-3 pt-3 pointer-events-auto">
                 <div className="flex items-start gap-2 min-w-0">
                   <button type="button" onClick={toggleFs} className="size-11 shrink-0 rounded-full bg-black/40 grid place-items-center text-white" aria-label="Exit fullscreen">
                     <ArrowLeft className="size-5" />
@@ -514,11 +515,11 @@ export function CustomVideoPlayer({
                 </div>
               </div>
               {!playing && (
-                <button type="button" onClick={togglePlay} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-16 rounded-full bg-black/50 border border-white/25 text-white grid place-items-center" aria-label="Play">
+                <button type="button" onClick={togglePlay} className="pointer-events-auto absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-16 rounded-full bg-black/50 border border-white/25 text-white grid place-items-center" aria-label="Play">
                   <Play className="size-8 fill-current ml-1" />
                 </button>
               )}
-              <div className="absolute inset-x-0 bottom-0 px-4 pb-5">
+              <div className="absolute inset-x-0 bottom-0 px-4 pb-5 pointer-events-auto">
                 <SeekBar tall />
                 <div className="flex items-center justify-between gap-3 text-white">
                   <div className="flex items-center gap-3">
@@ -536,7 +537,7 @@ export function CustomVideoPlayer({
                 </div>
               </div>
               {(showSettings || showSpeed) && (
-                <div className="absolute right-3 bottom-28 z-40 w-52 rounded-2xl border border-white/10 bg-black/85 p-2 backdrop-blur-md">
+                <div className="absolute right-3 bottom-28 z-40 w-52 rounded-2xl border border-white/10 bg-black/85 p-2 backdrop-blur-md pointer-events-auto">
                   {showSettings && (
                     <div className="space-y-1">
                       <button type="button" className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white" onClick={() => { setShowSettings(false); setShowSpeed(true); }}>
