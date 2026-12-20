@@ -183,52 +183,22 @@ function MovieWatchLayout({
     }
   };
 
-  const download = async () => {
+  const download = () => {
     const url = playUrl || m.movieUrl;
     if (!url) {
       toast.error("No download link yet");
       return;
     }
-
-    const ext = url.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1]?.toLowerCase() || "mp4";
-    const fileName = `${(m.title || "movie").replace(/[^\w\s-]/g, "").trim() || "movie"}.${ext}`;
-    const isR2 = /pub-fefee38fa20a4246bdb8706ddf95c26b\.r2\.dev/i.test(url);
-
-    toast.message("Preparing download…");
-
-    try {
-      // Same-origin proxy sets Content-Disposition so the browser saves the file
-      const fetchUrl = isR2
-        ? `/api/movie-download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(fileName)}`
-        : url;
-
-      const res = await fetch(fetchUrl);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objectUrl;
-      a.download = fileName;
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-      toast.success("Download started");
-    } catch (err) {
-      console.error(err);
-      // Fallback: direct anchor without _blank for R2 proxy
-      const a = document.createElement("a");
-      a.href = isR2
-        ? `/api/movie-download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(fileName)}`
-        : url;
-      a.download = fileName;
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      toast.message("Download triggered — check your downloads folder");
-    }
+    const params = new URLSearchParams({
+      start: "1",
+      title: m.title || "Movie",
+      url,
+      poster: m.poster || m.backdrop || "",
+      year: String(m.year || ""),
+      quality: m.quality || "HD",
+    });
+    // Navigate to downloads page — no login required; progress shown there
+    window.location.href = `/downloads?${params.toString()}`;
   };
 
   return (

@@ -429,7 +429,7 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                 onMouseUp={() => setScrubbing(false)}
                 onTouchStart={() => setScrubbing(true)}
                 onTouchEnd={() => setScrubbing(false)}
-                className="flex-1 h-1 accent-white cursor-pointer"
+                className="player-progress flex-1 h-1.5 cursor-pointer"
               />
               <span className="text-[10px] text-white/85 tabular-nums shrink-0">
                 {fmt(cur)}/{fmt(dur)}
@@ -560,7 +560,7 @@ export function CustomVideoPlayer({ src, poster, title, subtitleUrl, className, 
                     setScrubbing(true);
                   }}
                   onTouchEnd={() => setScrubbing(false)}
-                  className="h-1.5 w-[min(55vh,420px)] origin-center -rotate-90 accent-sky-400 cursor-pointer"
+                  className="player-progress-v h-1.5 w-[min(55vh,420px)] origin-center -rotate-90 cursor-pointer"
                 />
               </div>
               <span

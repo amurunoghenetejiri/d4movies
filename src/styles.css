@@ -184,3 +184,48 @@
   }
   h1, h2, h3, h4, h5 { font-family: var(--font-display); letter-spacing: -0.02em; }
 }
+
+
+/* MovieBox-style progress: emerald → gold */
+.player-progress,
+.player-progress-v {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border-radius: 999px;
+}
+.player-progress::-webkit-slider-runnable-track,
+.player-progress-v::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00C853 0%, #FFD700 100%);
+  opacity: 0.95;
+}
+.player-progress::-moz-range-track,
+.player-progress-v::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00C853 0%, #FFD700 100%);
+}
+.player-progress::-webkit-slider-thumb,
+.player-progress-v::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgb(0 200 83 / 0.55), 0 2px 8px rgb(0 0 0 / 0.4);
+  cursor: pointer;
+}
+.player-progress::-moz-range-thumb,
+.player-progress-v::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgb(0 200 83 / 0.55);
+  cursor: pointer;
+}
