@@ -12,7 +12,9 @@ import {
 } from "lucide-react";
 import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
-import { useMovieSources, downloadFromUrl, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
+import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
+import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
+import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
@@ -181,21 +183,78 @@ function MovieWatchLayout({
     }
   };
 
-  const download = () => {
+  const download = async () => {
     const url = playUrl || m.movieUrl;
     if (!url) {
       toast.error("No download link yet");
       return;
     }
-    const a = document.createElement("a");
-    a.href = url;
-    a.setAttribute("download", `${m.title.replace(/[^\w\s-]/g, "").trim() || "movie"}.mkv`);
-    a.rel = "noopener";
-    a.target = "_blank";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    toast.message("Opening download…");
+
+    const activeSource: MovieSource = sources.find((s) => s.url === url) ?? {
+      id: "direct",
+      movieId: m.dbId || m.id,
+      url,
+      quality: "480p",
+      label: "Direct",
+      kind: "movie",
+      season: null,
+      episode: null,
+    };
+
+    const fileName = (() => {
+      try {
+        return downloadFileName(m, activeSource as any);
+      } catch {
+        const ext = url.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1] || "mp4";
+        return `${(m.title || "movie").replace(/[^\w\s-]/g, "").trim() || "movie"}.${ext}`;
+      }
+    })();
+
+    // Prefer same-origin proxy so browser treats it as a real download (Content-Disposition)
+    const isR2 = /pub-fefee38fa20a4246bdb8706ddf95c26b\.r2\.dev/i.test(url);
+    const href = isR2 ? movieDownloadUrl(url, fileName) : url;
+
+    toast.message("Starting download…");
+
+    try {
+      if (isR2) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = fileName;
+        a.rel = "noopener";
+        // same-origin proxy — do NOT open _blank (that navigates away)
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        toast.success("Download started");
+        return;
+      }
+
+      // Cross-origin non-R2: fetch blob then save
+      const res = await fetch(url, { mode: "cors" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      toast.success("Download started");
+    } catch (err) {
+      // Last resort: open in new tab (user can long-press save)
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = fileName;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast.message("Opened file — use Save if download did not start");
+    }
   };
 
   return (
