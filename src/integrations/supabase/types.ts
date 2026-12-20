@@ -90,6 +90,69 @@ export type Database = {
           },
         ]
       }
+      download_items: {
+        Row: {
+          asset_key: string
+          created_at: string
+          downloaded_bytes: number
+          episode: number | null
+          file_name: string
+          id: string
+          movie_id: string
+          progress: number
+          quality: string
+          season: number | null
+          source_url: string
+          status: string
+          total_bytes: number | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_key: string
+          created_at?: string
+          downloaded_bytes?: number
+          episode?: number | null
+          file_name: string
+          id?: string
+          movie_id: string
+          progress?: number
+          quality: string
+          season?: number | null
+          source_url: string
+          status?: string
+          total_bytes?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          asset_key?: string
+          created_at?: string
+          downloaded_bytes?: number
+          episode?: number | null
+          file_name?: string
+          id?: string
+          movie_id?: string
+          progress?: number
+          quality?: string
+          season?: number | null
+          source_url?: string
+          status?: string
+          total_bytes?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "download_items_movie_id_fkey"
+            columns: ["movie_id"]
+            isOneToOne: false
+            referencedRelation: "movies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       downloads: {
         Row: {
           created_at: string

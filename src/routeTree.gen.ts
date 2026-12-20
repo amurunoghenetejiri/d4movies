@@ -47,6 +47,7 @@ import { Route as TrendingRouteImport } from './routes/trending'
 import { Route as TvSeriesRouteImport } from './routes/tv-series'
 import { Route as UploadRouteImport } from './routes/upload'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
+import { Route as ApiMovieDownloadRouteImport } from './routes/api/movie-download'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as MovieIdRouteImport } from './routes/movie.$id'
@@ -248,6 +249,11 @@ const WatchlistRoute = WatchlistRouteImport.update({
   path: '/watchlist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMovieDownloadRoute = ApiMovieDownloadRouteImport.update({
+  id: '/api/movie-download',
+  path: '/api/movie-download',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiYoutubeRoute = ApiYoutubeRouteImport.update({
   id: '/api/youtube',
   path: '/api/youtube',
@@ -338,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/tv-series': typeof TvSeriesRoute
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
+  '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
@@ -388,6 +395,7 @@ export interface FileRoutesByTo {
   '/tv-series': typeof TvSeriesRoute
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
+  '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
@@ -439,6 +447,7 @@ export interface FileRoutesById {
   '/tv-series': typeof TvSeriesRoute
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
+  '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
@@ -491,6 +500,7 @@ export interface FileRouteTypes {
     | '/tv-series'
     | '/upload'
     | '/watchlist'
+    | '/api/movie-download'
     | '/api/youtube'
     | '/auth/callback'
     | '/movie/$id'
@@ -541,6 +551,7 @@ export interface FileRouteTypes {
     | '/tv-series'
     | '/upload'
     | '/watchlist'
+    | '/api/movie-download'
     | '/api/youtube'
     | '/auth/callback'
     | '/movie/$id'
@@ -591,6 +602,7 @@ export interface FileRouteTypes {
     | '/tv-series'
     | '/upload'
     | '/watchlist'
+    | '/api/movie-download'
     | '/api/youtube'
     | '/auth/callback'
     | '/movie/$id'
@@ -642,6 +654,7 @@ export interface RootRouteChildren {
   TvSeriesRoute: typeof TvSeriesRoute
   UploadRoute: typeof UploadRoute
   WatchlistRoute: typeof WatchlistRoute
+  ApiMovieDownloadRoute: typeof ApiMovieDownloadRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   MovieIdRoute: typeof MovieIdRouteWithChildren
@@ -921,6 +934,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WatchlistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/movie-download': {
+      id: '/api/movie-download'
+      path: '/api/movie-download'
+      fullPath: '/api/movie-download'
+      preLoaderRoute: typeof ApiMovieDownloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/youtube': {
       id: '/api/youtube'
       path: '/api/youtube'
@@ -1044,6 +1064,7 @@ const rootRouteChildren: RootRouteChildren = {
   TvSeriesRoute: TvSeriesRoute,
   UploadRoute: UploadRoute,
   WatchlistRoute: WatchlistRoute,
+  ApiMovieDownloadRoute: ApiMovieDownloadRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   MovieIdRoute: MovieIdRouteWithChildren,
