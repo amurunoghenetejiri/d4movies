@@ -75,9 +75,19 @@ export function getGuestBlobUrl(id: string) {
 }
 
 function safeName(title: string, url: string) {
-  const ext = url.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1]?.toLowerCase() || "mp4";
+  // Prefer mp4 on phones — many Android/iOS players reject mkv / octet-stream
+  let ext = url.match(/\.(mp4|mkv|webm|m4v)(?:\?|$)/i)?.[1]?.toLowerCase() || "mp4";
+  if (ext === "mkv") ext = "mp4";
   const base = (title || "movie").replace(/[^\w\s-]/g, "").trim() || "movie";
   return `${base}.${ext}`;
+}
+
+function mimeForName(fileName: string) {
+  const ext = fileName.split(".").pop()?.toLowerCase();
+  if (ext === "mp4" || ext === "m4v") return "video/mp4";
+  if (ext === "webm") return "video/webm";
+  if (ext === "mkv") return "video/x-matroska";
+  return "video/mp4";
 }
 
 function proxyUrl(sourceUrl: string, fileName: string) {
@@ -173,7 +183,6 @@ async function runDownload(id: string) {
 
   try {
     const headers: HeadersInit = {};
-    // Resume with Range if we already have bytes (best-effort; proxy may not support)
     if (item.downloadedBytes > 0) {
       headers.Range = `bytes=${item.downloadedBytes}-`;
     }
@@ -225,28 +234,23 @@ async function runDownload(id: string) {
       }
     }
 
-    const merged = new Uint8Array(received);
-    let offset = 0;
-    // If resumed, we only have new chunks partial — for simplicity rebuild from all chunks in store
     const all = chunksStore.get(id) || chunks;
     let size = 0;
     for (const c of all) size += c.length;
     const out = new Uint8Array(size);
-    offset = 0;
+    let offset = 0;
     for (const c of all) {
       out.set(c, offset);
       offset += c.length;
     }
-    const blob = new Blob([out], { type: "application/octet-stream" });
+    const blob = new Blob([out], { type: mimeForName(item.fileName) });
     finishWithBlob(id, blob, item.fileName);
   } catch (e: any) {
     if (e?.name === "AbortError") {
-      // paused
       if (read().find((x) => x.id === id)?.status !== "paused") {
         patch(id, { status: "paused", speedBps: 0 });
       }
     } else {
-      // Fallback: browser download without progress
       try {
         const a = document.createElement("a");
         a.href = url;
@@ -268,19 +272,25 @@ async function runDownload(id: string) {
 }
 
 function finishWithBlob(id: string, blob: Blob, fileName: string) {
-  const objectUrl = URL.createObjectURL(blob);
+  const typed = blob.type && blob.type !== "application/octet-stream"
+    ? blob
+    : new Blob([blob], { type: mimeForName(fileName) });
+  const objectUrl = URL.createObjectURL(typed);
   blobUrls.set(id, objectUrl);
   chunksStore.delete(id);
   patch(id, {
     status: "ready",
     progress: 100,
-    downloadedBytes: blob.size,
+    downloadedBytes: typed.size,
     speedBps: 0,
   });
   const a = document.createElement("a");
   a.href = objectUrl;
-  a.download = fileName;
+  a.download = fileName.endsWith(".mp4") || fileName.endsWith(".webm") || fileName.endsWith(".m4v")
+    ? fileName
+    : fileName.replace(/\.mkv$/i, ".mp4");
   a.rel = "noopener";
+  a.type = mimeForName(a.download);
   document.body.appendChild(a);
   a.click();
   a.remove();
