@@ -1,1 +1,582 @@
-RESTORE_FROM_LOCAL
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft, Settings, Pause, Play,
+  PictureInPicture2, Maximize, Minimize, Lock, Unlock,
+  Volume2, VolumeX, Sun,
+} from "lucide-react";
+type Props = {
+  src?: string | null;
+  poster?: string;
+  title?: string;
+  episodeLabel?: string;
+  subtitleUrl?: string | null;
+  className?: string;
+  onBack?: () => void;
+  storageKey?: string;
+  sticky?: boolean;
+};
+type FitMode = "contain" | "cover" | "fill";
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const GRAD = "linear-gradient(90deg, #00e676, #ffd54f)";
+const GRAD_V = "linear-gradient(180deg, #00e676, #ffd54f)";
+export function CustomVideoPlayer({
+  src,
+  poster,
+  title,
+  episodeLabel,
+  subtitleUrl,
+  className,
+  onBack,
+  storageKey,
+  sticky = false,
+}: Props) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [brightness, setBrightness] = useState(1);
+  const [showUI, setShowUI] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [cur, setCur] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [buffered, setBuffered] = useState(0);
+  const [rate, setRate] = useState(1);
+  const [fit, setFit] = useState<FitMode>("contain");
+  const [skipFlash, setSkipFlash] = useState<{ side: "left" | "right"; sec: number } | null>(null);
+  const [showVol, setShowVol] = useState(false);
+  const [showBright, setShowBright] = useState(false);
+  const [showSpeed, setShowSpeed] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [scrubbing, setScrubbing] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hold2x, setHold2x] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipAccum = useRef(0);
+  const lastTap = useRef<{ t: number; x: number } | null>(null);
+  const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevRate = useRef(1);
+  const gesture = useRef<{
+    mode: null | "vol" | "brightness" | "seek";
+    startX: number;
+    startY: number;
+    startVol: number;
+    startBright: number;
+    startTime: number;
+    moved: boolean;
+    pointerId: number | null;
+  }>({
+    mode: null, startX: 0, startY: 0, startVol: 1, startBright: 1, startTime: 0, moved: false, pointerId: null,
+  });
+  const resumeKey = storageKey || (src ? `d4_resume_${src.slice(-48)}` : null);
+  const applyVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    setVolume(clamped);
+    setMuted(clamped === 0);
+    const v = videoRef.current;
+    if (!v) return;
+    v.volume = clamped;
+    v.muted = clamped === 0;
+  }, []);
+  const bumpUI = useCallback(() => {
+    if (locked) return;
+    setShowUI(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => {
+      if (!showSpeed && !showSettings && !scrubbing && playing) setShowUI(false);
+    }, 3200);
+  }, [locked, showSpeed, showSettings, scrubbing, playing]);
+  const fmtClock = (s: number) => {
+    if (!Number.isFinite(s) || s < 0) return "00:00";
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = Math.floor(s % 60);
+    if (h > 0) return `${h}:${m.toString().padStart(2, "0")}:${sec.toString().padStart(2, "0")}`;
+    return `${m.toString().padStart(2, "0")}:${sec.toString().padStart(2, "0")}`;
+  };
+  const togglePlay = (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
+    const v = videoRef.current;
+    if (!v) return;
+    applyVolume(volume === 0 ? 1 : volume);
+    if (v.paused) {
+      void v.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    } else {
+      v.pause();
+      setPlaying(false);
+    }
+    bumpUI();
+  };
+  const seekBy = (sec: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    skipAccum.current += sec;
+    const total = skipAccum.current;
+    v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + sec));
+    setSkipFlash({ side: sec < 0 ? "left" : "right", sec: Math.abs(total) });
+    if (skipTimer.current) clearTimeout(skipTimer.current);
+    skipTimer.current = setTimeout(() => {
+      setSkipFlash(null);
+      skipAccum.current = 0;
+    }, 700);
+    bumpUI();
+  };
+  const seekTo = (t: number) => {
+    const v = videoRef.current;
+    if (!v || !dur) return;
+    v.currentTime = Math.max(0, Math.min(dur, t));
+    setCur(v.currentTime);
+  };
+  // Hard reset when stream changes
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    setError(null);
+    setBuffering(false);
+    setCur(0);
+    setDur(0);
+    setBuffered(0);
+    setPlaying(false);
+    setSkipFlash(null);
+    try {
+      v.pause();
+      if (src) {
+        v.src = src;
+        v.load();
+      } else {
+        v.removeAttribute("src");
+        v.load();
+      }
+    } catch { /* ignore */ }
+  }, [src]);
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      if (!scrubbing) setCur(v.currentTime);
+      if (resumeKey && v.currentTime > 3) {
+        try { localStorage.setItem(resumeKey, String(v.currentTime)); } catch { /* ignore */ }
+      }
+    };
+    const onMeta = () => {
+      setDur(v.duration || 0);
+      if (resumeKey) {
+        try {
+          const saved = Number(localStorage.getItem(resumeKey) || 0);
+          if (saved > 8 && saved < (v.duration || 0) - 12) {
+            v.currentTime = saved;
+            setCur(saved);
+          }
+        } catch { /* ignore */ }
+      }
+    };
+    const onProg = () => {
+      try {
+        if (v.buffered.length) setBuffered(v.buffered.end(v.buffered.length - 1));
+      } catch { /* ignore */ }
+    };
+    const onWait = () => setBuffering(true);
+    const onPlaying = () => { setBuffering(false); setPlaying(true); setError(null); };
+    const onPause = () => setPlaying(false);
+    const onErr = () => setError("Could not load this stream");
+    v.addEventListener("timeupdate", onTime);
+    v.addEventListener("loadedmetadata", onMeta);
+    v.addEventListener("progress", onProg);
+    v.addEventListener("waiting", onWait);
+    v.addEventListener("playing", onPlaying);
+    v.addEventListener("pause", onPause);
+    v.addEventListener("error", onErr);
+    return () => {
+      v.removeEventListener("timeupdate", onTime);
+      v.removeEventListener("loadedmetadata", onMeta);
+      v.removeEventListener("progress", onProg);
+      v.removeEventListener("waiting", onWait);
+      v.removeEventListener("playing", onPlaying);
+      v.removeEventListener("pause", onPause);
+      v.removeEventListener("error", onErr);
+    };
+  }, [src, scrubbing, resumeKey]);
+  const toggleFs = async (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
+    const el = containerRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        try { (screen.orientation as any)?.unlock?.(); } catch { /* ignore */ }
+      } else {
+        await el.requestFullscreen();
+        try { await (screen.orientation as any)?.lock?.("landscape"); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+    bumpUI();
+  };
+  const onGestureDown = (e: React.PointerEvent) => {
+    if (locked) return;
+    const v = videoRef.current;
+    if (!v) return;
+    const rect = containerRef.current!.getBoundingClientRect();
+    const now = Date.now();
+    const relX = e.clientX - rect.left;
+    if (lastTap.current && now - lastTap.current.t < 380 && Math.abs(lastTap.current.x - e.clientX) < 80) {
+      const third = rect.width / 3;
+      if (relX < third) seekBy(-10);
+      else if (relX > third * 2) seekBy(10);
+      else togglePlay();
+      lastTap.current = null;
+      e.preventDefault();
+      return;
+    }
+    lastTap.current = { t: now, x: e.clientX };
+    longPress.current = setTimeout(() => {
+      if (videoRef.current) {
+        prevRate.current = rate;
+        videoRef.current.playbackRate = 2;
+        setRate(2);
+        setHold2x(true);
+      }
+    }, 450);
+    gesture.current = {
+      mode: null,
+      startX: e.clientX,
+      startY: e.clientY,
+      startVol: volume,
+      startBright: brightness,
+      startTime: v.currentTime,
+      moved: false,
+      pointerId: e.pointerId,
+    };
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  };
+  const onGestureMove = (e: React.PointerEvent) => {
+    if (locked) return;
+    const v = videoRef.current;
+    if (!v) return;
+    const g = gesture.current;
+    if (g.pointerId == null) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (!g.mode) {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      g.moved = true;
+      if (longPress.current) { clearTimeout(longPress.current); longPress.current = null; }
+      if (Math.abs(dy) > Math.abs(dx) * 1.05) {
+        const rect = containerRef.current!.getBoundingClientRect();
+        g.mode = e.clientX - rect.left < rect.width / 2 ? "vol" : "brightness";
+      } else {
+        g.mode = "seek";
+        setScrubbing(true);
+      }
+    }
+    if (g.mode === "vol") {
+      e.preventDefault();
+      applyVolume(g.startVol - dy / 180);
+      setShowVol(true);
+      setShowBright(false);
+    } else if (g.mode === "brightness") {
+      e.preventDefault();
+      setBrightness(Math.max(0.3, Math.min(1.5, g.startBright - dy / 180)));
+      setShowBright(true);
+      setShowVol(false);
+    } else if (g.mode === "seek") {
+      e.preventDefault();
+      const next = Math.max(0, Math.min(v.duration || 0, g.startTime + dx / 4));
+      setCur(next);
+      bumpUI();
+    }
+  };
+  const onGestureUp = () => {
+    if (longPress.current) { clearTimeout(longPress.current); longPress.current = null; }
+    if (hold2x && videoRef.current) {
+      videoRef.current.playbackRate = prevRate.current || 1;
+      setRate(prevRate.current || 1);
+      setHold2x(false);
+    }
+    if (gesture.current.mode === "seek" && videoRef.current) {
+      videoRef.current.currentTime = cur;
+    }
+    if (!gesture.current.moved && !gesture.current.mode && !locked) {
+      setShowUI((s) => {
+        if (!s) bumpUI();
+        return !s;
+      });
+    }
+    gesture.current = { mode: null, startX: 0, startY: 0, startVol: volume, startBright: brightness, startTime: 0, moved: false, pointerId: null };
+    setScrubbing(false);
+    setTimeout(() => { setShowVol(false); setShowBright(false); }, 500);
+  };
+  const progress = dur ? (cur / dur) * 100 : 0;
+  const bufPct = dur ? Math.min(100, (buffered / dur) * 100) : 0;
+  const objectFit = fit === "cover" ? "object-cover" : fit === "fill" ? "object-fill" : "object-contain";
+  const volPct = Math.round(volume * 100);
+  const onBarPointer = (clientX: number, target: HTMLElement) => {
+    const rect = target.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const t = ratio * (dur || 0);
+    setCur(t);
+    return t;
+  };
+  const SeekBar = ({ tall }: { tall?: boolean }) => (
+    <div
+      className={`relative w-full flex items-center cursor-pointer touch-none ${tall ? "h-6 mb-3" : "h-5 flex-1"}`}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        setScrubbing(true);
+        seekTo(onBarPointer(e.clientX, e.currentTarget));
+      }}
+      onPointerMove={(e) => {
+        if (!scrubbing) return;
+        e.stopPropagation();
+        e.preventDefault();
+        onBarPointer(e.clientX, e.currentTarget);
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        seekTo(cur);
+        setScrubbing(false);
+      }}
+      onPointerCancel={() => setScrubbing(false)}
+    >
+      <div className={`relative w-full rounded-full bg-white/30 ${tall ? "h-[6px]" : "h-[5px]"}`}>
+        <div className="absolute inset-y-0 left-0 rounded-full bg-white/25" style={{ width: `${bufPct}%` }} />
+        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progress}%`, background: GRAD }} />
+        <div
+          className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-white ${tall ? "size-4" : "size-3.5"}`}
+          style={{ left: `calc(${progress}% - ${tall ? 8 : 7}px)`, boxShadow: "0 0 0 3px rgba(0,230,118,0.45)" }}
+        />
+      </div>
+    </div>
+  );
+  return (
+    <div
+      ref={containerRef}
+      className={`relative w-full bg-black overflow-hidden select-none ${
+        !isFullscreen
+          ? "fixed top-0 left-0 right-0 z-40 aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[58vh] lg:max-h-[64vh]"
+          : "fixed inset-0 z-[100] h-[100dvh] w-screen !max-h-none !aspect-auto"
+      } ${className || ""}`}
+    >
+      <div className="absolute inset-0" style={{ filter: `brightness(${brightness})` }}>
+        <video
+          ref={videoRef}
+          src={src || undefined}
+          poster={poster}
+          playsInline
+          preload="metadata"
+          className={`h-full w-full bg-black ${objectFit}`}
+        >
+          {subtitleUrl && (
+            <track kind="subtitles" src={subtitleUrl} srcLang="en" label="English" default />
+          )}
+        </video>
+      </div>
+      <div
+        className="absolute inset-0 z-[25]"
+        style={{ touchAction: "none" }}
+        onPointerDown={onGestureDown}
+        onPointerMove={onGestureMove}
+        onPointerUp={onGestureUp}
+        onPointerCancel={onGestureUp}
+      />
+      {buffering && !error && (
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
+          <div
+            className="size-10 rounded-full animate-spin"
+            style={{
+              background: `conic-gradient(from 0deg, #00e676, #ffd54f, transparent 70%)`,
+              WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px))",
+              mask: "radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px))",
+            }}
+          />
+        </div>
+      )}
+      {error && (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-black/70 px-4 text-center text-sm text-white/80">
+          {error}
+        </div>
+      )}
+      {skipFlash && (
+        <div
+          className={`pointer-events-none absolute inset-y-0 z-20 flex w-[34%] items-center justify-center ${
+            skipFlash.side === "left" ? "left-0" : "right-0"
+          }`}
+        >
+          <div
+            className="flex size-14 sm:size-16 md:size-[72px] flex-col items-center justify-center rounded-full text-white"
+            style={{
+              background: "radial-gradient(circle, rgba(0,230,118,0.28) 0%, transparent 70%)",
+              boxShadow: "0 0 0 2px rgba(0,230,118,0.55), 0 0 0 5px rgba(255,213,79,0.22)",
+            }}
+          >
+            <span className="text-sm sm:text-base md:text-lg font-bold leading-none">
+              {skipFlash.side === "left" ? "−" : "+"}
+              {skipFlash.sec}s
+            </span>
+          </div>
+        </div>
+      )}
+      {hold2x && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs font-bold text-white">
+          2×
+        </div>
+      )}
+      {showVol && (
+        <div className="pointer-events-none absolute right-4 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-2.5 py-3 backdrop-blur-md">
+          {muted || volume === 0 ? <VolumeX className="size-4 text-white" /> : <Volume2 className="size-4 text-white" />}
+          <div className="h-28 w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end">
+            <div className="w-full rounded-full" style={{ height: `${volPct}%`, background: GRAD_V }} />
+          </div>
+          <span className="text-[10px] font-semibold text-white">{volPct}%</span>
+        </div>
+      )}
+      {showBright && (
+        <div className="pointer-events-none absolute left-4 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-2.5 py-3 backdrop-blur-md">
+          <Sun className="size-4 text-white" />
+          <div className="h-28 w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end">
+            <div className="w-full rounded-full" style={{ height: `${Math.round(((brightness - 0.3) / 1.2) * 100)}%`, background: GRAD_V }} />
+          </div>
+        </div>
+      )}
+      {locked && (
+        <button
+          type="button"
+          onClick={() => setLocked(false)}
+          className="absolute right-3 top-3 z-40 size-11 rounded-full bg-black/50 grid place-items-center text-white"
+          aria-label="Unlock"
+        >
+          <Unlock className="size-5" />
+        </button>
+      )}
+      {!locked && (
+        <div className={`absolute inset-0 z-30 transition-opacity duration-200 ${showUI ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+          {!isFullscreen && (
+            <>
+              <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
+              {onBack && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); onBack(); }} className="absolute left-2.5 top-2.5 size-10 rounded-full bg-black/50 grid place-items-center text-white" aria-label="Back">
+                  <ArrowLeft className="size-5" />
+                </button>
+              )}
+              {!playing && (
+                <button type="button" onClick={togglePlay} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/55 text-white grid place-items-center" aria-label="Play">
+                  <Play className="size-7 fill-current ml-0.5" />
+                </button>
+              )}
+              <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5 pt-2">
+                <div className="flex items-center gap-2.5 text-white">
+                  <button type="button" onClick={togglePlay} className="shrink-0 p-1.5 -m-1" aria-label="Play/Pause">
+                    {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
+                  </button>
+                  <SeekBar />
+                  <span className="shrink-0 text-[11px] tabular-nums text-white/90">
+                    {fmtClock(cur)}/{fmtClock(dur)}
+                  </span>
+                  <button type="button" onClick={toggleFs} className="shrink-0 p-1.5 -m-1" aria-label="Fullscreen">
+                    <Maximize className="size-5" />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+          {isFullscreen && (
+            <>
+              <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/80 to-transparent pointer-events-none" />
+              <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/90 to-transparent pointer-events-none" />
+              <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-3 pt-3">
+                <div className="flex items-start gap-2 min-w-0">
+                  <button type="button" onClick={toggleFs} className="size-11 shrink-0 rounded-full bg-black/40 grid place-items-center text-white" aria-label="Exit fullscreen">
+                    <ArrowLeft className="size-5" />
+                  </button>
+                  <div className="min-w-0 pt-1.5">
+                    <div className="text-[15px] font-semibold text-white truncate">{title || "Now playing"}</div>
+                    {episodeLabel && <div className="text-xs text-white/70 truncate">{episodeLabel}</div>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => setLocked(true)} className="size-11 grid place-items-center text-white/90" aria-label="Lock">
+                    <Lock className="size-5" />
+                  </button>
+                  <button type="button" onClick={() => { setShowSettings((s) => !s); setShowSpeed(false); }} className="size-11 grid place-items-center text-white/90" aria-label="Settings">
+                    <Settings className="size-5" />
+                  </button>
+                </div>
+              </div>
+              {!playing && (
+                <button type="button" onClick={togglePlay} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-16 rounded-full bg-black/50 border border-white/25 text-white grid place-items-center" aria-label="Play">
+                  <Play className="size-8 fill-current ml-1" />
+                </button>
+              )}
+              <div className="absolute inset-x-0 bottom-0 px-4 pb-5">
+                <SeekBar tall />
+                <div className="flex items-center justify-between gap-3 text-white">
+                  <div className="flex items-center gap-3">
+                    <button type="button" onClick={togglePlay} className="p-1" aria-label="Play/Pause">
+                      {playing ? <Pause className="size-6 fill-current" /> : <Play className="size-6 fill-current" />}
+                    </button>
+                    <button type="button" onClick={() => applyVolume(muted || volume === 0 ? 1 : 0)} className="p-1" aria-label="Mute">
+                      {muted || volume === 0 ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+                    </button>
+                    <span className="text-xs tabular-nums text-white/90">{fmtClock(cur)} / {fmtClock(dur)}</span>
+                  </div>
+                  <button type="button" onClick={toggleFs} className="p-1" aria-label="Exit fullscreen">
+                    <Minimize className="size-5" />
+                  </button>
+                </div>
+              </div>
+              {(showSettings || showSpeed) && (
+                <div className="absolute right-3 bottom-28 z-40 w-52 rounded-2xl border border-white/10 bg-black/85 p-2 backdrop-blur-md">
+                  {showSettings && (
+                    <div className="space-y-1">
+                      <button type="button" className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white" onClick={() => { setShowSettings(false); setShowSpeed(true); }}>
+                        Playback speed · {rate}×
+                      </button>
+                      <button type="button" className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white" onClick={() => setFit((f) => (f === "contain" ? "cover" : f === "cover" ? "fill" : "contain"))}>
+                        Display · {fit}
+                      </button>
+                    </div>
+                  )}
+                  {showSpeed && (
+                    <div className="grid grid-cols-4 gap-1">
+                      {RATES.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          className={`rounded-lg py-2 text-xs font-semibold ${rate === r ? "text-black" : "bg-white/10 text-white"}`}
+                          style={rate === r ? { background: GRAD } : undefined}
+                          onClick={() => {
+                            setRate(r);
+                            if (videoRef.current) videoRef.current.playbackRate = r;
+                            setShowSpeed(false);
+                          }}
+                        >
+                          {r}×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {!src && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-black/70 px-4 text-center text-sm text-white/70">
+          No stream link yet — add a direct MKV/MP4 URL from Upload.
+        </div>
+      )}
+    </div>
+  );
+}

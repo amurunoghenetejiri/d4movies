@@ -197,11 +197,11 @@ function MovieWatchLayout({
   const [showTrailer, setShowTrailer] = useState(false);
   const [season, setSeason] = useState<number | "all">("all");
   const [activeUrl, setActiveUrl] = useState(() => sources[0]?.url || m.movieUrl || "");
+  // Always pick the correct stream when navigating between movies (More like this / You may also like)
   useEffect(() => {
-    if (!activeUrl && (sources[0]?.url || m.movieUrl)) {
-      setActiveUrl(sources[0]?.url || m.movieUrl || "");
-    }
-  }, [sources, m.movieUrl, activeUrl]);
+    setActiveUrl(sources[0]?.url || m.movieUrl || "");
+    setSeason("all");
+  }, [m.id, m.movieUrl, sources]);
   const playUrl = activeUrl || sources[0]?.url || m.movieUrl || "";
   const seasons = Array.from(
     new Set(sources.map((s) => s.season).filter((s): s is number => s != null && s > 0)),
@@ -259,8 +259,10 @@ function MovieWatchLayout({
 
   return (
     <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
-            <CustomVideoPlayer
-        sticky
+      {/* Fixed player stays at top; spacer keeps page content below it */}
+      <CustomVideoPlayer
+        key={m.id}
+        sticky={false}
         src={playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
@@ -274,6 +276,10 @@ function MovieWatchLayout({
             window.location.href = "/";
           }
         }}
+      />
+      <div
+        aria-hidden
+        className="w-full aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[58vh] lg:max-h-[64vh]"
       />
 
       <div className="px-3 pt-3 max-w-5xl mx-auto w-full">
@@ -379,18 +385,13 @@ function MovieWatchLayout({
           items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(0, 10)}
           loading={genreFeed.isLoading}
         />
-        {/* Vertical grid — You may also like */}
-        <section>
-          <h2 className="text-base font-bold tracking-tight mb-2">You may also like</h2>
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-            {(genreFeed.data ?? [])
-              .filter((it) => it.id !== m.tmdbId)
-              .slice(0, 16)
-              .map((it) => (
-                <TmdbCard key={it.id} item={it} size="sm" fill />
-              ))}
-          </div>
-        </section>
+        {/* Same card size as More like this */}
+        <TmdbRow
+          title="You may also like"
+          subtitle="More picks for you"
+          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(10, 24)}
+          loading={genreFeed.isLoading}
+        />
       </div>
 
       {showTrailer && m.trailerUrl && (
