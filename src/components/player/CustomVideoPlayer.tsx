@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, Settings, Pause, Play, Subtitles,
+  ArrowLeft, Settings, Pause, Play,
   PictureInPicture2, Maximize, Minimize, Lock, Unlock,
   Camera, Volume2, VolumeX, Sun, X,
 } from "lucide-react";
@@ -14,7 +14,6 @@ type Props = {
   className?: string;
   onBack?: () => void;
   storageKey?: string;
-  /** Sticky top player on movie page */
   sticky?: boolean;
 };
 
@@ -36,9 +35,13 @@ export function CustomVideoPlayer({
 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
+  /** 0–1.5 (150% boost via Web Audio) */
   const [volume, setVolume] = useState(1);
   const [brightness, setBrightness] = useState(1);
   const [showUI, setShowUI] = useState(true);
@@ -85,9 +88,64 @@ export function CustomVideoPlayer({
     startBright: number;
     startTime: number;
     moved: boolean;
-  }>({ mode: null, startX: 0, startY: 0, startVol: 1, startBright: 1, startTime: 0, moved: false });
+    pointerId: number | null;
+  }>({
+    mode: null,
+    startX: 0,
+    startY: 0,
+    startVol: 1,
+    startBright: 1,
+    startTime: 0,
+    moved: false,
+    pointerId: null,
+  });
 
   const resumeKey = storageKey || (src ? `d4_resume_${src.slice(-48)}` : null);
+
+  const ensureAudioGraph = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      if (!audioCtxRef.current) {
+        const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!Ctx) return;
+        audioCtxRef.current = new Ctx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === "suspended") void ctx.resume();
+      if (!sourceNodeRef.current) {
+        sourceNodeRef.current = ctx.createMediaElementSource(v);
+        gainRef.current = ctx.createGain();
+        gainRef.current.gain.value = volume;
+        sourceNodeRef.current.connect(gainRef.current);
+        gainRef.current.connect(ctx.destination);
+      }
+    } catch {
+      /* already connected or unsupported */
+    }
+  }, [volume]);
+
+  const applyVolume = useCallback(
+    (vol: number) => {
+      const clamped = Math.max(0, Math.min(1.5, vol));
+      setVolume(clamped);
+      setMuted(clamped === 0);
+      const v = videoRef.current;
+      if (!v) return;
+      // HTMLMediaElement max is 1; boost beyond with GainNode
+      if (clamped <= 1) {
+        v.volume = clamped;
+        v.muted = clamped === 0;
+        if (gainRef.current) gainRef.current.gain.value = 1;
+      } else {
+        v.volume = 1;
+        v.muted = false;
+        ensureAudioGraph();
+        if (gainRef.current) gainRef.current.gain.value = clamped;
+      }
+    },
+    [ensureAudioGraph],
+  );
 
   const bumpUI = useCallback(() => {
     if (locked) return;
@@ -97,7 +155,7 @@ export function CustomVideoPlayer({
       if (!showSpeed && !showSubs && !showFit && !showSettings && !scrubbing && playing) {
         setShowUI(false);
       }
-    }, 3000);
+    }, 3200);
   }, [locked, showSpeed, showSubs, showFit, showSettings, scrubbing, playing]);
 
   const fmt = (s: number) => {
@@ -118,9 +176,12 @@ export function CustomVideoPlayer({
     return `${m.toString().padStart(2, "0")}:${sec.toString().padStart(2, "0")}`;
   };
 
-  const togglePlay = () => {
+  const togglePlay = (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
     const v = videoRef.current;
     if (!v) return;
+    ensureAudioGraph();
     if (v.paused) {
       void v.play().catch(() => {});
       setPlaying(true);
@@ -142,7 +203,7 @@ export function CustomVideoPlayer({
     skipTimer.current = setTimeout(() => {
       setSkipFlash(null);
       skipAccum.current = 0;
-    }, 650);
+    }, 700);
     bumpUI();
   };
 
@@ -239,55 +300,43 @@ export function CustomVideoPlayer({
       else if (e.key === "ArrowRight") seekBy(10);
       else if (e.key === "ArrowUp") {
         e.preventDefault();
-        const nv = Math.min(1, volume + 0.05);
-        if (videoRef.current) videoRef.current.volume = nv;
-        setVolume(nv);
-        setMuted(nv === 0);
+        applyVolume(volume + 0.05);
+        setShowVol(true);
+        setTimeout(() => setShowVol(false), 600);
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        const nv = Math.max(0, volume - 0.05);
-        if (videoRef.current) videoRef.current.volume = nv;
-        setVolume(nv);
-        setMuted(nv === 0);
+        applyVolume(volume - 0.05);
+        setShowVol(true);
+        setTimeout(() => setShowVol(false), 600);
       } else if (e.key === "f") void toggleFs();
-      else if (e.key === "m") {
-        const v = videoRef.current;
-        if (!v) return;
-        v.muted = !v.muted;
-        setMuted(v.muted);
-      } else if (e.key === "c") setSubsOn((s) => !s);
+      else if (e.key === "m") applyVolume(muted || volume === 0 ? 1 : 0);
+      else if (e.key === "c") setSubsOn((s) => !s);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [volume, muted, locked]);
 
-  const lockLandscape = async () => {
-    try {
-      const o: any = screen.orientation;
-      if (o?.lock) await o.lock("landscape");
-    } catch {
-      /* ignore */
-    }
-  };
-  const unlockOrientation = async () => {
-    try {
-      const o: any = screen.orientation;
-      if (o?.unlock) o.unlock();
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const toggleFs = async () => {
+  const toggleFs = async (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
     const el = containerRef.current;
     if (!el) return;
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen();
-        await unlockOrientation();
+        try {
+          (screen.orientation as any)?.unlock?.();
+        } catch {
+          /* ignore */
+        }
       } else {
         await el.requestFullscreen();
-        await lockLandscape();
+        try {
+          await (screen.orientation as any)?.lock?.("landscape");
+        } catch {
+          /* ignore */
+        }
       }
     } catch {
       /* ignore */
@@ -295,7 +344,8 @@ export function CustomVideoPlayer({
     bumpUI();
   };
 
-  const togglePiP = async () => {
+  const togglePiP = async (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
     const v = videoRef.current as HTMLVideoElement & {
       requestPictureInPicture?: () => Promise<void>;
     };
@@ -308,7 +358,8 @@ export function CustomVideoPlayer({
     }
   };
 
-  const takeScreenshot = () => {
+  const takeScreenshot = (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
     const v = videoRef.current;
     if (!v) return;
     const c = document.createElement("canvas");
@@ -328,7 +379,10 @@ export function CustomVideoPlayer({
 
   const capturePreview = (t: number) => {
     const v = videoRef.current;
-    if (!v || !v.videoWidth) return;
+    if (!v || !v.videoWidth) {
+      setPreviewTime(t);
+      return;
+    }
     try {
       const c = document.createElement("canvas");
       c.width = 160;
@@ -343,42 +397,16 @@ export function CustomVideoPlayer({
     }
   };
 
-  const applyRate = (r: number) => {
-    if (videoRef.current) videoRef.current.playbackRate = r;
-    setRate(r);
-    prevRate.current = r;
-    setShowSpeed(false);
-  };
-
-  const setFitMode = (m: FitMode) => {
-    setFit(m);
-    try {
-      localStorage.setItem("d4_player_fit", m);
-    } catch {
-      /* ignore */
-    }
-    setShowFit(false);
-  };
-
-  /**
-   * Gestures:
-   * - Single tap: toggle UI only (not play/pause)
-   * - Double-tap left/right: ±10s
-   * - Double-tap center: play/pause
-   * - Left vertical swipe → VOLUME, pill on RIGHT
-   * - Right vertical swipe → BRIGHTNESS, pill on LEFT
-   * - Long press → 2x
-   */
-  const onPointerDown = (e: React.PointerEvent) => {
+  // --- Gesture layer only (not controls) ---
+  const onGestureDown = (e: React.PointerEvent) => {
     if (locked) return;
-    if ((e.target as HTMLElement).closest("[data-ctrl]")) return;
     const v = videoRef.current;
     if (!v) return;
     const rect = containerRef.current!.getBoundingClientRect();
     const now = Date.now();
     const relX = e.clientX - rect.left;
 
-    if (lastTap.current && now - lastTap.current.t < 300 && Math.abs(lastTap.current.x - e.clientX) < 55) {
+    if (lastTap.current && now - lastTap.current.t < 320 && Math.abs(lastTap.current.x - e.clientX) < 60) {
       const third = rect.width / 3;
       if (relX < third) seekBy(-10);
       else if (relX > third * 2) seekBy(10);
@@ -388,7 +416,6 @@ export function CustomVideoPlayer({
     }
     lastTap.current = { t: now, x: e.clientX };
 
-    // Single tap will toggle UI on pointer up if not moved
     longPress.current = setTimeout(() => {
       if (videoRef.current) {
         prevRate.current = rate;
@@ -402,28 +429,29 @@ export function CustomVideoPlayer({
       mode: null,
       startX: e.clientX,
       startY: e.clientY,
-      startVol: v.volume,
+      startVol: volume,
       startBright: brightness,
       startTime: v.currentTime,
       moved: false,
+      pointerId: e.pointerId,
     };
     try {
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
       /* ignore */
     }
   };
 
-  const onPointerMove = (e: React.PointerEvent) => {
+  const onGestureMove = (e: React.PointerEvent) => {
     if (locked) return;
     const v = videoRef.current;
     if (!v) return;
     const g = gesture.current;
-    if (!g.startX && !g.startY) return;
+    if (g.pointerId == null) return;
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
     if (!g.mode) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
       g.moved = true;
       if (longPress.current) {
         clearTimeout(longPress.current);
@@ -431,8 +459,7 @@ export function CustomVideoPlayer({
       }
       if (Math.abs(dy) > Math.abs(dx) * 1.05) {
         const rect = containerRef.current!.getBoundingClientRect();
-        // LEFT half → volume (pill on RIGHT)
-        // RIGHT half → brightness (pill on LEFT)
+        // Left half → volume (pill RIGHT); Right half → brightness (pill LEFT)
         g.mode = e.clientX - rect.left < rect.width / 2 ? "vol" : "brightness";
       } else {
         g.mode = "seek";
@@ -441,15 +468,12 @@ export function CustomVideoPlayer({
     }
     if (g.mode === "vol") {
       e.preventDefault();
-      const nv = Math.max(0, Math.min(1, g.startVol - dy / 200));
-      v.volume = nv;
-      setVolume(nv);
-      setMuted(nv === 0);
+      applyVolume(g.startVol - dy / 180);
       setShowVol(true);
       setShowBright(false);
     } else if (g.mode === "brightness") {
       e.preventDefault();
-      const nb = Math.max(0.3, Math.min(1.5, g.startBright - dy / 200));
+      const nb = Math.max(0.3, Math.min(1.5, g.startBright - dy / 180));
       setBrightness(nb);
       setShowBright(true);
       setShowVol(false);
@@ -462,7 +486,7 @@ export function CustomVideoPlayer({
     }
   };
 
-  const onPointerUp = () => {
+  const onGestureUp = () => {
     if (longPress.current) {
       clearTimeout(longPress.current);
       longPress.current = null;
@@ -475,10 +499,12 @@ export function CustomVideoPlayer({
     if (gesture.current.mode === "seek" && videoRef.current) {
       videoRef.current.currentTime = cur;
     }
-    // Single tap (no move): toggle UI only
+    // Single tap: toggle chrome only
     if (!gesture.current.moved && !gesture.current.mode && !locked) {
-      setShowUI((s) => !s);
-      if (!showUI) bumpUI();
+      setShowUI((s) => {
+        if (!s) bumpUI();
+        return !s;
+      });
     }
     gesture.current = {
       mode: null,
@@ -488,13 +514,14 @@ export function CustomVideoPlayer({
       startBright: brightness,
       startTime: 0,
       moved: false,
+      pointerId: null,
     };
     setScrubbing(false);
     setPreviewUrl(null);
     setTimeout(() => {
       setShowVol(false);
       setShowBright(false);
-    }, 450);
+    }, 500);
   };
 
   const progress = dur ? (cur / dur) * 100 : 0;
@@ -506,74 +533,29 @@ export function CustomVideoPlayer({
     "pictureInPictureEnabled" in document &&
     document.pictureInPictureEnabled;
 
-  const onBarDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const t = ratio * dur;
-    setScrubbing(true);
+  const onBarPointer = (clientX: number, target: HTMLElement) => {
+    const rect = target.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const t = ratio * (dur || 0);
     setCur(t);
     capturePreview(t);
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const onBarMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!scrubbing && e.buttons === 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const t = ratio * dur;
-    setCur(t);
-    capturePreview(t);
-  };
-  const onBarUp = () => {
-    seekTo(cur);
-    setScrubbing(false);
-    setPreviewUrl(null);
+    return t;
   };
 
-  const closeMenus = () => {
-    setShowSpeed(false);
-    setShowSubs(false);
-    setShowFit(false);
-    setShowSettings(false);
-  };
-
-  /** Slim progress — white track, gradient only on watched */
-  const Progress = ({ thin = true }: { thin?: boolean }) => (
-    <div
-      className={`relative w-full rounded-full bg-white/30 cursor-pointer touch-none ${thin ? "h-[3px]" : "h-1.5"}`}
-      onPointerDown={onBarDown}
-      onPointerMove={onBarMove}
-      onPointerUp={onBarUp}
-      data-ctrl
-    >
-      <div className="absolute inset-y-0 left-0 rounded-full bg-white/25" style={{ width: `${bufPct}%` }} />
-      <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progress}%`, background: GRAD }} />
-      <div
-        className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-white ${thin ? "size-2.5" : "size-3.5"}`}
-        style={{
-          left: `calc(${progress}% - ${thin ? 5 : 7}px)`,
-          boxShadow: "0 0 0 2px rgba(0,230,118,0.55)",
-        }}
-      />
-    </div>
-  );
+  const volPct = Math.round((volume / 1.5) * 100);
 
   return (
     <div
       ref={containerRef}
-      className={`relative w-full bg-black overflow-hidden select-none touch-none ${
+      className={`relative w-full bg-black overflow-hidden select-none ${
         sticky && !isFullscreen
-          ? "sticky top-0 z-40 aspect-video max-h-[42vh] sm:max-h-[48vh] md:max-h-[56vh]"
+          ? "sticky top-0 z-40 aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[62vh] lg:max-h-[70vh]"
           : "aspect-video max-h-[55vh] sm:max-h-[70vh]"
       } ${
-        isFullscreen ? "!max-h-none !aspect-auto fixed inset-0 z-[100] h-[100dvh] w-screen !sticky-none" : ""
+        isFullscreen ? "!max-h-none !aspect-auto fixed inset-0 z-[100] h-[100dvh] w-screen" : ""
       } ${className || ""}`}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      style={{ touchAction: "none" }}
     >
+      {/* Video */}
       <div className="absolute inset-0" style={{ filter: `brightness(${brightness})` }}>
         <video
           ref={videoRef}
@@ -594,8 +576,18 @@ export function CustomVideoPlayer({
         </video>
       </div>
 
+      {/* Gesture layer — behind controls */}
+      <div
+        className="absolute inset-0 z-10"
+        style={{ touchAction: "none" }}
+        onPointerDown={onGestureDown}
+        onPointerMove={onGestureMove}
+        onPointerUp={onGestureUp}
+        onPointerCancel={onGestureUp}
+      />
+
       {buffering && !error && (
-        <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center">
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
           <div
             className="size-10 rounded-full animate-spin"
             style={{
@@ -608,7 +600,7 @@ export function CustomVideoPlayer({
       )}
 
       {error && (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-black/70 px-4" data-ctrl>
+        <div className="absolute inset-0 z-30 grid place-items-center bg-black/70 px-4">
           <p className="text-sm text-white/80 mb-3 text-center">{error}</p>
           <button
             type="button"
@@ -625,41 +617,46 @@ export function CustomVideoPlayer({
         </div>
       )}
 
-      {/* Double-tap seek — tight side flash */}
+      {/* Double-tap seek — gradient ring animation */}
       {skipFlash && (
         <div
-          className={`pointer-events-none absolute inset-y-0 z-25 flex w-[30%] items-center justify-center ${
-            skipFlash.side === "left" ? "left-0 bg-gradient-to-r from-black/50 to-transparent" : "right-0 bg-gradient-to-l from-black/50 to-transparent"
+          className={`pointer-events-none absolute inset-y-0 z-20 flex w-[34%] items-center justify-center ${
+            skipFlash.side === "left" ? "left-0" : "right-0"
           }`}
         >
-          <div className="flex flex-col items-center text-white animate-in fade-in zoom-in duration-200">
-            <span className="text-3xl font-bold tracking-tight">
+          <div
+            className="flex size-[88px] flex-col items-center justify-center rounded-full text-white"
+            style={{
+              background: "radial-gradient(circle, rgba(0,230,118,0.28) 0%, transparent 70%)",
+              boxShadow: "0 0 0 3px rgba(0,230,118,0.55), 0 0 0 7px rgba(255,213,79,0.28)",
+            }}
+          >
+            <span className="text-2xl font-bold leading-none">
               {skipFlash.side === "left" ? "−" : "+"}
-              {skipFlash.sec}
+              {skipFlash.sec}s
             </span>
-            <span className="text-[10px] uppercase tracking-widest opacity-80">sec</span>
           </div>
         </div>
       )}
 
       {hold2x && (
-        <div className="pointer-events-none absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white backdrop-blur">
+        <div className="pointer-events-none absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs font-bold text-white">
           2×
         </div>
       )}
 
-      {/* Volume pill — always on RIGHT (triggered by left swipe) */}
+      {/* Volume on RIGHT */}
       {showVol && (
         <div className="pointer-events-none absolute right-4 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-2.5 py-3 backdrop-blur-md">
           {muted || volume === 0 ? <VolumeX className="size-4 text-white" /> : <Volume2 className="size-4 text-white" />}
           <div className="h-28 w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end">
-            <div className="w-full rounded-full" style={{ height: `${Math.round(volume * 100)}%`, background: GRAD_V }} />
+            <div className="w-full rounded-full" style={{ height: `${volPct}%`, background: GRAD_V }} />
           </div>
           <span className="text-[10px] font-semibold text-white">{Math.round(volume * 100)}%</span>
         </div>
       )}
 
-      {/* Brightness pill — always on LEFT (triggered by right swipe) */}
+      {/* Brightness on LEFT */}
       {showBright && (
         <div className="pointer-events-none absolute left-4 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-2.5 py-3 backdrop-blur-md">
           <Sun className="size-4 text-white" />
@@ -678,8 +675,8 @@ export function CustomVideoPlayer({
         </div>
       )}
 
-      {scrubbing && (previewUrl || previewTime > 0) && (
-        <div className="pointer-events-none absolute left-1/2 bottom-24 z-30 -translate-x-1/2 rounded-lg overflow-hidden border border-white/20 shadow-xl bg-black">
+      {scrubbing && (
+        <div className="pointer-events-none absolute left-1/2 bottom-28 z-30 -translate-x-1/2 rounded-lg overflow-hidden border border-white/20 shadow-xl bg-black">
           {previewUrl && <img src={previewUrl} alt="" className="w-36 h-20 object-cover" />}
           <div className="text-center text-[11px] text-white py-0.5 tabular-nums px-2">{fmt(previewTime)}</div>
         </div>
@@ -688,7 +685,6 @@ export function CustomVideoPlayer({
       {locked && (
         <button
           type="button"
-          data-ctrl
           onClick={() => {
             setLocked(false);
             bumpUI();
@@ -700,277 +696,375 @@ export function CustomVideoPlayer({
         </button>
       )}
 
-      {/* ===== INLINE (not fullscreen) — slim MovieBox chrome ===== */}
-      {!isFullscreen && !locked && (
+      {/* ===== CONTROLS (z-30, above gesture layer) ===== */}
+      {!locked && (
         <div
-          className={`absolute inset-0 z-20 transition-opacity ${showUI ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-        >
-          <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
-          {onBack && (
-            <button
-              type="button"
-              data-ctrl
-              onClick={onBack}
-              className="absolute left-2.5 top-2.5 z-20 size-9 rounded-full bg-black/45 grid place-items-center text-white"
-              aria-label="Back"
-            >
-              <ArrowLeft className="size-5" />
-            </button>
-          )}
-          {!playing && (
-            <button
-              type="button"
-              data-ctrl
-              onClick={togglePlay}
-              className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/50 text-white grid place-items-center"
-              aria-label="Play"
-            >
-              <Play className="size-7 fill-current ml-0.5" />
-            </button>
-          )}
-          <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5" data-ctrl>
-            <div className="flex items-center gap-2.5 text-white">
-              <button type="button" onClick={togglePlay} className="shrink-0 p-0.5" aria-label="Play/Pause">
-                {playing ? <Pause className="size-[18px] fill-current" /> : <Play className="size-[18px] fill-current" />}
-              </button>
-              <div className="flex-1 min-w-0">
-                <Progress thin />
-              </div>
-              <span className="shrink-0 text-[11px] tabular-nums text-white/90">
-                {fmtClock(cur)}/{fmtClock(dur)}
-              </span>
-              {pipOk && (
-                <button type="button" onClick={togglePiP} className="shrink-0 p-0.5" aria-label="PiP">
-                  <PictureInPicture2 className="size-[18px]" />
-                </button>
-              )}
-              <button type="button" onClick={toggleFs} className="shrink-0 p-0.5" aria-label="Fullscreen">
-                <Maximize className="size-[18px]" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ===== FULLSCREEN ===== */}
-      {isFullscreen && !locked && (
-        <div
-          className={`absolute inset-0 z-20 transition-opacity duration-300 ${
+          className={`absolute inset-0 z-30 transition-opacity duration-200 ${
             showUI ? "opacity-100" : "opacity-0 pointer-events-none"
           }`}
         >
-          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/75 to-transparent pointer-events-none" />
-          <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
-
-          {/* Top */}
-          <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-3 pt-3" data-ctrl>
-            <div className="flex items-start gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={toggleFs}
-                className="size-10 shrink-0 rounded-full bg-black/35 grid place-items-center text-white"
-                aria-label="Exit fullscreen"
-              >
-                <ArrowLeft className="size-5" />
-              </button>
-              <div className="min-w-0 pt-1">
-                <div className="text-[15px] font-semibold text-white truncate">{title || "Movie"}</div>
-                {episodeLabel && (
-                  <div className="text-[11px] text-white/70 truncate mt-0.5">{episodeLabel}</div>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                closeMenus();
-                setShowSettings((s) => !s);
-              }}
-              className="size-10 grid place-items-center text-white/90"
-              aria-label="Settings"
-            >
-              <Settings className="size-5" />
-            </button>
-          </div>
-
-          {/* Center play only when paused — plain circle, no gradient ring */}
-          {!playing && (
-            <button
-              type="button"
-              data-ctrl
-              onClick={togglePlay}
-              className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 size-16 rounded-full bg-black/45 border border-white/30 text-white grid place-items-center backdrop-blur-sm"
-              aria-label="Play"
-            >
-              <Play className="size-8 fill-current ml-1" />
-            </button>
-          )}
-
-          {/* Bottom */}
-          <div className="absolute inset-x-0 bottom-0 px-4 pb-4" data-ctrl>
-            <div className="mb-3">
-              <Progress thin />
-            </div>
-            <div className="flex items-center gap-1 text-white">
-              <span className="text-[12px] tabular-nums text-white/90 shrink-0 min-w-[92px]">
-                {fmt(cur)} / {fmt(dur)}
-              </span>
-              <div className="flex-1" />
-              <button
-                type="button"
-                onClick={() => {
-                  closeMenus();
-                  setShowSubs((s) => !s);
-                }}
-                className={`size-10 grid place-items-center ${subsOn ? "text-primary" : "text-white/90"}`}
-                aria-label="Subtitles"
-              >
-                <span className="text-[11px] font-bold border border-current rounded px-1 py-0.5">CC</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  closeMenus();
-                  setShowSpeed((s) => !s);
-                }}
-                className="size-10 grid place-items-center text-[12px] font-bold text-white/90"
-                aria-label="Speed"
-              >
-                {rate}×
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  closeMenus();
-                  setShowFit((s) => !s);
-                }}
-                className="size-10 grid place-items-center text-[10px] font-bold text-white/90"
-                aria-label="Fit"
-              >
-                FIT
-              </button>
-              {pipOk && (
-                <button type="button" onClick={togglePiP} className="size-10 grid place-items-center text-white/90" aria-label="PiP">
-                  <PictureInPicture2 className="size-[18px]" />
-                </button>
-              )}
-              <button type="button" onClick={takeScreenshot} className="size-10 grid place-items-center text-white/90" aria-label="Screenshot">
-                <Camera className="size-[18px]" />
-              </button>
-              <button type="button" onClick={() => setLocked(true)} className="size-10 grid place-items-center text-white/90" aria-label="Lock">
-                <Lock className="size-[18px]" />
-              </button>
-              <button type="button" onClick={toggleFs} className="size-10 grid place-items-center text-white/90" aria-label="Exit fullscreen">
-                <Minimize className="size-[18px]" />
-              </button>
-            </div>
-          </div>
-
-          {showSpeed && (
-            <MenuPanel title="Speed" onClose={() => setShowSpeed(false)}>
-              <div className="grid grid-cols-4 gap-2">
-                {RATES.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => applyRate(r)}
-                    className={`rounded-xl py-2.5 text-sm font-semibold ${rate === r ? "text-black" : "bg-white/10 text-white"}`}
-                    style={rate === r ? { background: GRAD } : undefined}
-                  >
-                    {r}×
-                  </button>
-                ))}
-              </div>
-            </MenuPanel>
-          )}
-          {showFit && (
-            <MenuPanel title="Display" onClose={() => setShowFit(false)}>
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  ["contain", "Fit"],
-                  ["cover", "Fill"],
-                  ["fill", "Stretch"],
-                ] as const).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setFitMode(mode)}
-                    className={`rounded-xl py-2.5 text-sm font-semibold ${fit === mode ? "text-black" : "bg-white/10 text-white"}`}
-                    style={fit === mode ? { background: GRAD } : undefined}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </MenuPanel>
-          )}
-          {showSubs && (
-            <MenuPanel title="Subtitles" onClose={() => setShowSubs(false)}>
-              <button
-                type="button"
-                onClick={() => {
-                  setSubsOn(false);
-                  setShowSubs(false);
-                }}
-                className={`mb-1 w-full rounded-xl px-3 py-2.5 text-left text-sm ${!subsOn ? "text-black" : "bg-white/10 text-white"}`}
-                style={!subsOn ? { background: GRAD } : undefined}
-              >
-                Off
-              </button>
-              {(customSubUrl || subtitleUrl) && (
+          {/* INLINE */}
+          {!isFullscreen && (
+            <>
+              <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
+              {onBack && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSubsOn(true);
-                    setShowSubs(false);
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onBack();
                   }}
-                  className={`mb-2 w-full rounded-xl px-3 py-2.5 text-left text-sm ${subsOn ? "text-black" : "bg-white/10 text-white"}`}
-                  style={subsOn ? { background: GRAD } : undefined}
+                  className="absolute left-2.5 top-2.5 size-10 rounded-full bg-black/50 grid place-items-center text-white"
+                  aria-label="Back"
                 >
-                  English
+                  <ArrowLeft className="size-5" />
                 </button>
               )}
-              <input
-                value={customSubUrl}
-                onChange={(e) => setCustomSubUrl(e.target.value)}
-                placeholder="Paste .vtt URL"
-                className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-xs text-white outline-none"
-              />
-            </MenuPanel>
+              {!playing && (
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-14 rounded-full bg-black/55 text-white grid place-items-center"
+                  aria-label="Play"
+                >
+                  <Play className="size-7 fill-current ml-0.5" />
+                </button>
+              )}
+              <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5 pt-2">
+                <div className="flex items-center gap-2.5 text-white">
+                  <button type="button" onClick={togglePlay} className="shrink-0 p-1.5 -m-1" aria-label="Play/Pause">
+                    {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
+                  </button>
+                  <div
+                    className="relative flex-1 h-[3px] rounded-full bg-white/30 cursor-pointer touch-none"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setScrubbing(true);
+                      onBarPointer(e.clientX, e.currentTarget);
+                    }}
+                    onPointerMove={(e) => {
+                      if (!scrubbing && e.buttons === 0) return;
+                      e.stopPropagation();
+                      onBarPointer(e.clientX, e.currentTarget);
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      seekTo(cur);
+                      setScrubbing(false);
+                      setPreviewUrl(null);
+                    }}
+                  >
+                    <div className="absolute inset-y-0 left-0 rounded-full bg-white/25" style={{ width: `${bufPct}%` }} />
+                    <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progress}%`, background: GRAD }} />
+                    <div
+                      className="absolute top-1/2 size-2.5 -translate-y-1/2 rounded-full bg-white"
+                      style={{ left: `calc(${progress}% - 5px)`, boxShadow: "0 0 0 2px rgba(0,230,118,0.5)" }}
+                    />
+                  </div>
+                  <span className="shrink-0 text-[11px] tabular-nums text-white/90">
+                    {fmtClock(cur)}/{fmtClock(dur)}
+                  </span>
+                  {pipOk && (
+                    <button type="button" onClick={togglePiP} className="shrink-0 p-1.5 -m-1" aria-label="PiP">
+                      <PictureInPicture2 className="size-5" />
+                    </button>
+                  )}
+                  <button type="button" onClick={toggleFs} className="shrink-0 p-1.5 -m-1" aria-label="Fullscreen">
+                    <Maximize className="size-5" />
+                  </button>
+                </div>
+              </div>
+            </>
           )}
-          {showSettings && (
-            <MenuPanel title="Settings" onClose={() => setShowSettings(false)}>
-              <button
-                type="button"
-                className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white mb-1"
-                onClick={() => {
-                  setShowSettings(false);
-                  setShowSpeed(true);
-                }}
-              >
-                Playback speed · {rate}×
-              </button>
-              <button
-                type="button"
-                className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white mb-1"
-                onClick={() => {
-                  setShowSettings(false);
-                  setShowSubs(true);
-                }}
-              >
-                Subtitles · {subsOn ? "On" : "Off"}
-              </button>
-              <button
-                type="button"
-                className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white"
-                onClick={() => {
-                  setShowSettings(false);
-                  setShowFit(true);
-                }}
-              >
-                Display · {fit}
-              </button>
-            </MenuPanel>
+
+          {/* FULLSCREEN */}
+          {isFullscreen && (
+            <>
+              <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/75 to-transparent pointer-events-none" />
+              <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
+
+              <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-3 pt-3">
+                <div className="flex items-start gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={toggleFs}
+                    className="size-11 shrink-0 rounded-full bg-black/40 grid place-items-center text-white"
+                    aria-label="Exit fullscreen"
+                  >
+                    <ArrowLeft className="size-5" />
+                  </button>
+                  <div className="min-w-0 pt-1.5">
+                    <div className="text-[15px] font-semibold text-white truncate">{title || "Movie"}</div>
+                    {episodeLabel && <div className="text-[11px] text-white/70 truncate mt-0.5">{episodeLabel}</div>}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowSettings((s) => !s);
+                    setShowSpeed(false);
+                    setShowSubs(false);
+                    setShowFit(false);
+                  }}
+                  className="size-11 grid place-items-center text-white/90"
+                  aria-label="Settings"
+                >
+                  <Settings className="size-5" />
+                </button>
+              </div>
+
+              {!playing && (
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-16 rounded-full bg-black/50 border border-white/25 text-white grid place-items-center"
+                  aria-label="Play"
+                >
+                  <Play className="size-8 fill-current ml-1" />
+                </button>
+              )}
+
+              <div className="absolute inset-x-0 bottom-0 px-4 pb-4">
+                <div
+                  className="relative mb-3 h-[3px] w-full rounded-full bg-white/30 cursor-pointer touch-none"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    setScrubbing(true);
+                    onBarPointer(e.clientX, e.currentTarget);
+                  }}
+                  onPointerMove={(e) => {
+                    if (!scrubbing && e.buttons === 0) return;
+                    e.stopPropagation();
+                    onBarPointer(e.clientX, e.currentTarget);
+                  }}
+                  onPointerUp={(e) => {
+                    e.stopPropagation();
+                    seekTo(cur);
+                    setScrubbing(false);
+                    setPreviewUrl(null);
+                  }}
+                >
+                  <div className="absolute inset-y-0 left-0 rounded-full bg-white/25" style={{ width: `${bufPct}%` }} />
+                  <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progress}%`, background: GRAD }} />
+                  <div
+                    className="absolute top-1/2 size-2.5 -translate-y-1/2 rounded-full bg-white"
+                    style={{ left: `calc(${progress}% - 5px)`, boxShadow: "0 0 0 2px rgba(0,230,118,0.5)" }}
+                  />
+                </div>
+                <div className="flex items-center gap-0.5 text-white">
+                  <span className="text-[12px] tabular-nums text-white/90 shrink-0 min-w-[92px]">
+                    {fmt(cur)} / {fmt(dur)}
+                  </span>
+                  <div className="flex-1" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowSubs((s) => !s);
+                      setShowSpeed(false);
+                      setShowFit(false);
+                      setShowSettings(false);
+                    }}
+                    className={`size-11 grid place-items-center ${subsOn ? "text-primary" : "text-white/90"}`}
+                    aria-label="Subtitles"
+                  >
+                    <span className="text-[11px] font-bold border border-current rounded px-1 py-0.5">CC</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowSpeed((s) => !s);
+                      setShowSubs(false);
+                      setShowFit(false);
+                      setShowSettings(false);
+                    }}
+                    className="size-11 grid place-items-center text-[12px] font-bold text-white/90"
+                    aria-label="Speed"
+                  >
+                    {rate}×
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowFit((s) => !s);
+                      setShowSpeed(false);
+                      setShowSubs(false);
+                      setShowSettings(false);
+                    }}
+                    className="size-11 grid place-items-center text-[10px] font-bold text-white/90"
+                    aria-label="Fit"
+                  >
+                    FIT
+                  </button>
+                  {pipOk && (
+                    <button type="button" onClick={togglePiP} className="size-11 grid place-items-center text-white/90" aria-label="PiP">
+                      <PictureInPicture2 className="size-[18px]" />
+                    </button>
+                  )}
+                  <button type="button" onClick={takeScreenshot} className="size-11 grid place-items-center text-white/90" aria-label="Screenshot">
+                    <Camera className="size-[18px]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLocked(true);
+                    }}
+                    className="size-11 grid place-items-center text-white/90"
+                    aria-label="Lock"
+                  >
+                    <Lock className="size-[18px]" />
+                  </button>
+                  <button type="button" onClick={toggleFs} className="size-11 grid place-items-center text-white/90" aria-label="Exit fullscreen">
+                    <Minimize className="size-[18px]" />
+                  </button>
+                </div>
+              </div>
+
+              {(showSpeed || showFit || showSubs || showSettings) && (
+                <div
+                  className="absolute left-3 right-3 bottom-24 z-40 max-w-sm ml-auto rounded-2xl border border-white/15 bg-black/92 p-3 backdrop-blur-xl shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-white/80">
+                      {showSpeed ? "Speed" : showFit ? "Display" : showSubs ? "Subtitles" : "Settings"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSpeed(false);
+                        setShowFit(false);
+                        setShowSubs(false);
+                        setShowSettings(false);
+                      }}
+                    >
+                      <X className="size-4 text-white/60" />
+                    </button>
+                  </div>
+                  {showSpeed && (
+                    <div className="grid grid-cols-4 gap-2">
+                      {RATES.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => {
+                            if (videoRef.current) videoRef.current.playbackRate = r;
+                            setRate(r);
+                            prevRate.current = r;
+                            setShowSpeed(false);
+                          }}
+                          className={`rounded-xl py-2.5 text-sm font-semibold ${rate === r ? "text-black" : "bg-white/10 text-white"}`}
+                          style={rate === r ? { background: GRAD } : undefined}
+                        >
+                          {r}×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {showFit && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {([
+                        ["contain", "Fit"],
+                        ["cover", "Fill"],
+                        ["fill", "Stretch"],
+                      ] as const).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => {
+                            setFit(mode);
+                            try {
+                              localStorage.setItem("d4_player_fit", mode);
+                            } catch {
+                              /* ignore */
+                            }
+                            setShowFit(false);
+                          }}
+                          className={`rounded-xl py-2.5 text-sm font-semibold ${fit === mode ? "text-black" : "bg-white/10 text-white"}`}
+                          style={fit === mode ? { background: GRAD } : undefined}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {showSubs && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubsOn(false);
+                          setShowSubs(false);
+                        }}
+                        className={`mb-1 w-full rounded-xl px-3 py-2.5 text-left text-sm ${!subsOn ? "text-black" : "bg-white/10 text-white"}`}
+                        style={!subsOn ? { background: GRAD } : undefined}
+                      >
+                        Off
+                      </button>
+                      {(customSubUrl || subtitleUrl) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubsOn(true);
+                            setShowSubs(false);
+                          }}
+                          className={`mb-2 w-full rounded-xl px-3 py-2.5 text-left text-sm ${subsOn ? "text-black" : "bg-white/10 text-white"}`}
+                          style={subsOn ? { background: GRAD } : undefined}
+                        >
+                          English
+                        </button>
+                      )}
+                      <input
+                        value={customSubUrl}
+                        onChange={(e) => setCustomSubUrl(e.target.value)}
+                        placeholder="Paste .vtt URL"
+                        className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-xs text-white outline-none"
+                      />
+                    </>
+                  )}
+                  {showSettings && (
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white"
+                        onClick={() => {
+                          setShowSettings(false);
+                          setShowSpeed(true);
+                        }}
+                      >
+                        Playback speed · {rate}×
+                      </button>
+                      <button
+                        type="button"
+                        className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white"
+                        onClick={() => {
+                          setShowSettings(false);
+                          setShowSubs(true);
+                        }}
+                      >
+                        Subtitles · {subsOn ? "On" : "Off"}
+                      </button>
+                      <button
+                        type="button"
+                        className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-sm text-white"
+                        onClick={() => {
+                          setShowSettings(false);
+                          setShowFit(true);
+                        }}
+                      >
+                        Display · {fit}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -980,31 +1074,6 @@ export function CustomVideoPlayer({
           No stream link yet — add a direct MKV/MP4 URL from Upload.
         </div>
       )}
-    </div>
-  );
-}
-
-function MenuPanel({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      data-ctrl
-      className="absolute left-3 right-3 bottom-20 z-40 max-w-sm ml-auto rounded-2xl border border-white/15 bg-black/90 p-3 backdrop-blur-xl shadow-2xl"
-    >
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold text-white/80">{title}</span>
-        <button type="button" onClick={onClose} aria-label="Close">
-          <X className="size-4 text-white/60" />
-        </button>
-      </div>
-      {children}
     </div>
   );
 }

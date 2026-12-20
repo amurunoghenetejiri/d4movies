@@ -284,22 +284,22 @@ function DownloadCard({
         {item.poster ? (
           <img src={item.poster} alt="" className="w-full h-full object-cover" />
         ) : null}
-        <Link
-          to="/movie/$id"
-          params={{ id: item.movieId || "home" }}
+        <button
+          type="button"
           className="absolute inset-0 grid place-items-center bg-black/35"
-          onClick={(e) => {
-            if (!item.movieId) {
-              e.preventDefault();
-              // try play stream URL on movie page unknown — open source
-              window.open(item.sourceUrl, "_blank");
+          onClick={() => {
+            if (item.movieId) {
+              const q = new URLSearchParams({ url: item.sourceUrl });
+              window.location.href = `/watch/${item.movieId}?${q.toString()}`;
+            } else {
+              window.location.href = `/watch/play?url=${encodeURIComponent(item.sourceUrl)}&title=${encodeURIComponent(item.title)}`;
             }
           }}
         >
           <span className="size-9 rounded-full bg-black/55 border border-white/30 grid place-items-center text-white">
             <Play className="size-4 fill-current ml-0.5" />
           </span>
-        </Link>
+        </button>
       </div>
 
       <div className="flex-1 min-w-0">
@@ -418,8 +418,12 @@ function DownloadCard({
               icon={<Play className="size-4 text-primary" />}
               label="Play While Downloading"
               onClick={() => {
-                if (item.movieId) window.location.href = `/movie/${item.movieId}`;
-                else window.open(item.sourceUrl, "_blank");
+                if (item.movieId) {
+                  const q = new URLSearchParams({ url: item.sourceUrl });
+                  window.location.href = `/watch/${item.movieId}?${q.toString()}`;
+                } else {
+                  window.location.href = `/watch/play?url=${encodeURIComponent(item.sourceUrl)}&title=${encodeURIComponent(item.title)}`;
+                }
                 onCloseMenu();
               }}
             />

@@ -58,32 +58,37 @@ export const Route = createFileRoute("/movie/$id")({
       rating?: number;
       genres?: string[];
     } | null;
-    const title = m?.title ? `${m.title} — D4MOVIES` : "Movie — D4MOVIES";
+    const site = "https://d4movies.vercel.app";
+    const rawTitle = m?.title || "D4MOVIES";
+    const title = m?.title ? `Watch: ${m.title} — D4MOVIES` : "Movie — D4MOVIES";
     const desc =
-      (m?.description || "").slice(0, 180) ||
+      (m?.description || "").replace(/\s+/g, " ").trim().slice(0, 200) ||
       "Stream and download on D4MOVIES — Stream. Discover. Enjoy.";
-    const image = m?.poster || m?.backdrop || "https://d4movies.vercel.app/og-default.png";
-    const url = `https://d4movies.vercel.app/movie/${params.id}`;
+    // Prefer landscape backdrop for WhatsApp large preview (like MaxMovies)
+    let image = m?.backdrop || m?.poster || `${site}/og-default.png`;
+    if (image && image.startsWith("/")) image = `${site}${image}`;
+    const url = `${site}/movie/${params.id}`;
     return {
       meta: [
         { title },
         { name: "description", content: desc },
-        { property: "og:type", content: "video.movie" },
+        { property: "og:type", content: "video.other" },
         { property: "og:site_name", content: "D4MOVIES" },
-        { property: "og:title", content: m?.title || "D4MOVIES" },
+        { property: "og:title", content: title },
         { property: "og:description", content: desc },
         { property: "og:url", content: url },
         { property: "og:image", content: image },
         { property: "og:image:secure_url", content: image },
-        { property: "og:image:width", content: "600" },
-        { property: "og:image:height", content: "900" },
-        { property: "og:image:alt", content: m?.title || "D4MOVIES" },
+        { property: "og:image:type", content: "image/jpeg" },
+        { property: "og:image:width", content: "1280" },
+        { property: "og:image:height", content: "720" },
+        { property: "og:image:alt", content: rawTitle },
         { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: m?.title || "D4MOVIES" },
+        { name: "twitter:title", content: title },
         { name: "twitter:description", content: desc },
         { name: "twitter:image", content: image },
       ],
-      links: [{ rel: "canonical", href: `/movie/${params.id}` }],
+      links: [{ rel: "canonical", href: url }],
     };
   },
   component: Details,
