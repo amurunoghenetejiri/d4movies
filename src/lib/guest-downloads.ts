@@ -1,5 +1,5 @@
 /**
- * Guest (no-login) download queue with live progress + speed.
+ * Guest download queue — no login, up to 7 concurrent, pause/resume.
  */
 
 export type GuestDownload = {
@@ -10,7 +10,8 @@ export type GuestDownload = {
   quality: string;
   sourceUrl: string;
   fileName: string;
-  status: "queued" | "downloading" | "ready" | "error";
+  movieId?: string;
+  status: "queued" | "downloading" | "paused" | "ready" | "error";
   progress: number;
   downloadedBytes: number;
   totalBytes: number | null;
@@ -20,15 +21,15 @@ export type GuestDownload = {
 };
 
 const KEY = "d4movies_guest_downloads_v1";
+const MAX_CONCURRENT = 7;
 const listeners = new Set<() => void>();
 const controllers = new Map<string, AbortController>();
 const blobUrls = new Map<string, string>();
+const chunksStore = new Map<string, Uint8Array[]>();
 
 function read(): GuestDownload[] {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as GuestDownload[];
+    return JSON.parse(localStorage.getItem(KEY) || "[]") as GuestDownload[];
   } catch {
     return [];
   }
@@ -48,30 +49,29 @@ export function listGuestDownloads(): GuestDownload[] {
   return read();
 }
 
-export function removeGuestDownload(id: string) {
-  write(read().filter((x) => x.id !== id));
-  const ctrl = controllers.get(id);
-  if (ctrl) {
-    ctrl.abort();
-    controllers.delete(id);
-  }
-  const blob = blobUrls.get(id);
-  if (blob) {
-    URL.revokeObjectURL(blob);
-    blobUrls.delete(id);
-  }
-}
-
-export function getGuestBlobUrl(id: string): string | undefined {
-  return blobUrls.get(id);
-}
-
 function patch(id: string, partial: Partial<GuestDownload>) {
   const items = read();
   const i = items.findIndex((x) => x.id === id);
   if (i < 0) return;
   items[i] = { ...items[i], ...partial };
   write(items);
+}
+
+export function removeGuestDownload(id: string) {
+  write(read().filter((x) => x.id !== id));
+  controllers.get(id)?.abort();
+  controllers.delete(id);
+  chunksStore.delete(id);
+  const blob = blobUrls.get(id);
+  if (blob) {
+    URL.revokeObjectURL(blob);
+    blobUrls.delete(id);
+  }
+  pumpQueue();
+}
+
+export function getGuestBlobUrl(id: string) {
+  return blobUrls.get(id);
 }
 
 function safeName(title: string, url: string) {
@@ -94,7 +94,16 @@ export function enqueueGuestDownload(input: {
   quality?: string;
   sourceUrl: string;
   fileName?: string;
+  movieId?: string;
 }): string {
+  const existing = read().find(
+    (d) => d.sourceUrl === input.sourceUrl && (d.status === "downloading" || d.status === "queued" || d.status === "paused"),
+  );
+  if (existing) {
+    if (existing.status === "paused") resumeGuestDownload(existing.id);
+    return existing.id;
+  }
+
   const fileName = input.fileName || safeName(input.title, input.sourceUrl);
   const id = `gd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const item: GuestDownload = {
@@ -105,6 +114,7 @@ export function enqueueGuestDownload(input: {
     quality: input.quality || "HD",
     sourceUrl: input.sourceUrl,
     fileName,
+    movieId: input.movieId,
     status: "queued",
     progress: 0,
     downloadedBytes: 0,
@@ -112,29 +122,70 @@ export function enqueueGuestDownload(input: {
     speedBps: 0,
     createdAt: new Date().toISOString(),
   };
-  write([item, ...read()].slice(0, 40));
-  void runDownload(id);
+  write([item, ...read()].slice(0, 50));
+  pumpQueue();
   return id;
+}
+
+function activeCount() {
+  return read().filter((d) => d.status === "downloading").length;
+}
+
+function pumpQueue() {
+  while (activeCount() < MAX_CONCURRENT) {
+    const next = read().find((d) => d.status === "queued");
+    if (!next) break;
+    void runDownload(next.id);
+  }
+}
+
+export function pauseGuestDownload(id: string) {
+  const item = read().find((x) => x.id === id);
+  if (!item || item.status !== "downloading") return;
+  controllers.get(id)?.abort();
+  controllers.delete(id);
+  patch(id, { status: "paused", speedBps: 0 });
+  pumpQueue();
+}
+
+export function resumeGuestDownload(id: string) {
+  const item = read().find((x) => x.id === id);
+  if (!item || (item.status !== "paused" && item.status !== "error" && item.status !== "queued")) return;
+  patch(id, { status: "queued", error: undefined });
+  pumpQueue();
 }
 
 async function runDownload(id: string) {
   const item = read().find((x) => x.id === id);
   if (!item) return;
+  if (activeCount() >= MAX_CONCURRENT && item.status !== "downloading") {
+    patch(id, { status: "queued" });
+    return;
+  }
 
   const ctrl = new AbortController();
   controllers.set(id, ctrl);
-  patch(id, { status: "downloading", progress: 0, error: undefined, speedBps: 0 });
+  patch(id, { status: "downloading", error: undefined });
 
   const url = proxyUrl(item.sourceUrl, item.fileName);
-  const started = Date.now();
-  let lastBytes = 0;
-  let lastTick = started;
+  let lastBytes = item.downloadedBytes;
+  let lastTick = Date.now();
 
   try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const headers: HeadersInit = {};
+    // Resume with Range if we already have bytes (best-effort; proxy may not support)
+    if (item.downloadedBytes > 0) {
+      headers.Range = `bytes=${item.downloadedBytes}-`;
+    }
 
-    const total = Number(res.headers.get("content-length") || 0) || null;
+    const res = await fetch(url, { signal: ctrl.signal, headers });
+    if (!res.ok && res.status !== 206) throw new Error(`Download failed (${res.status})`);
+
+    const totalHeader = Number(res.headers.get("content-length") || 0) || null;
+    const total =
+      res.status === 206 && totalHeader != null
+        ? item.downloadedBytes + totalHeader
+        : totalHeader ?? item.totalBytes;
     patch(id, { totalBytes: total });
 
     const reader = res.body?.getReader();
@@ -144,25 +195,27 @@ async function runDownload(id: string) {
       return;
     }
 
-    const chunks: Uint8Array[] = [];
-    let received = 0;
+    const prevChunks = chunksStore.get(id) || [];
+    const chunks: Uint8Array[] = res.status === 206 ? [...prevChunks] : [];
+    let received = res.status === 206 ? item.downloadedBytes : 0;
+    if (res.status !== 206) chunks.length = 0;
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
         chunks.push(value);
         received += value.length;
+        chunksStore.set(id, chunks);
         const now = Date.now();
         const dt = (now - lastTick) / 1000;
         let speed = 0;
-        if (dt >= 0.4) {
+        if (dt >= 0.35) {
           speed = (received - lastBytes) / dt;
           lastBytes = received;
           lastTick = now;
         }
-        const progress = total
-          ? Math.min(99, Math.round((received / total) * 100))
-          : Math.min(95, Math.round(received / 500_000));
+        const progress = total ? Math.min(99, Math.round((received / total) * 100)) : Math.min(95, Math.round(received / 500_000));
         patch(id, {
           downloadedBytes: received,
           progress,
@@ -174,17 +227,26 @@ async function runDownload(id: string) {
 
     const merged = new Uint8Array(received);
     let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
+    // If resumed, we only have new chunks partial — for simplicity rebuild from all chunks in store
+    const all = chunksStore.get(id) || chunks;
+    let size = 0;
+    for (const c of all) size += c.length;
+    const out = new Uint8Array(size);
+    offset = 0;
+    for (const c of all) {
+      out.set(c, offset);
       offset += c.length;
     }
-    const blob = new Blob([merged], { type: "application/octet-stream" });
+    const blob = new Blob([out], { type: "application/octet-stream" });
     finishWithBlob(id, blob, item.fileName);
   } catch (e: any) {
     if (e?.name === "AbortError") {
-      patch(id, { status: "error", error: "Cancelled", speedBps: 0 });
+      // paused
+      if (read().find((x) => x.id === id)?.status !== "paused") {
+        patch(id, { status: "paused", speedBps: 0 });
+      }
     } else {
-      // Fallback: open proxy/direct as browser download without progress
+      // Fallback: browser download without progress
       try {
         const a = document.createElement("a");
         a.href = url;
@@ -193,29 +255,22 @@ async function runDownload(id: string) {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        patch(id, {
-          status: "ready",
-          progress: 100,
-          error: undefined,
-          speedBps: 0,
-        });
+        patch(id, { status: "ready", progress: 100, speedBps: 0 });
+        chunksStore.delete(id);
       } catch {
-        patch(id, {
-          status: "error",
-          error: String(e?.message || e),
-          progress: 0,
-          speedBps: 0,
-        });
+        patch(id, { status: "error", error: String(e?.message || e), speedBps: 0 });
       }
     }
   } finally {
     controllers.delete(id);
+    pumpQueue();
   }
 }
 
 function finishWithBlob(id: string, blob: Blob, fileName: string) {
   const objectUrl = URL.createObjectURL(blob);
   blobUrls.set(id, objectUrl);
+  chunksStore.delete(id);
   patch(id, {
     status: "ready",
     progress: 100,

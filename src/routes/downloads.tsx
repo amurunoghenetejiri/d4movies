@@ -1,18 +1,23 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Download, Trash2, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  Download, Trash2, Loader2, Pause, Play, MoreVertical,
+  Link2, Info, ExternalLink, Star,
+} from "lucide-react";
 import {
   listGuestDownloads,
   removeGuestDownload,
   subscribeGuestDownloads,
   enqueueGuestDownload,
+  pauseGuestDownload,
+  resumeGuestDownload,
   formatBytes,
   formatSpeed,
   type GuestDownload,
 } from "@/lib/guest-downloads";
+import { useAllMovies } from "@/lib/movies";
 import { toast } from "sonner";
 
 type Search = {
@@ -22,6 +27,7 @@ type Search = {
   poster?: string;
   year?: string;
   quality?: string;
+  movieId?: string;
 };
 
 export const Route = createFileRoute("/downloads")({
@@ -32,11 +38,12 @@ export const Route = createFileRoute("/downloads")({
     poster: typeof s.poster === "string" ? s.poster : undefined,
     year: typeof s.year === "string" ? s.year : undefined,
     quality: typeof s.quality === "string" ? s.quality : undefined,
+    movieId: typeof s.movieId === "string" ? s.movieId : undefined,
   }),
   head: () => ({
     meta: [
       { title: "Downloads — D4MOVIES" },
-      { name: "description", content: "Download movies with live progress — no account required." },
+      { name: "description", content: "Manage downloads with live progress — no account required." },
     ],
   }),
   component: Downloads,
@@ -48,26 +55,29 @@ function startFromPayload(payload: {
   poster?: string;
   year?: string;
   quality?: string;
+  movieId?: string;
 }) {
   if (!payload.url || !payload.title) return false;
-  const exists = listGuestDownloads().some(
-    (d) => d.sourceUrl === payload.url && (d.status === "downloading" || d.status === "queued"),
-  );
-  if (exists) return true;
   enqueueGuestDownload({
     title: payload.title,
     sourceUrl: payload.url,
     poster: payload.poster,
     year: payload.year ? Number(payload.year) : null,
     quality: payload.quality || "HD",
+    movieId: payload.movieId,
   });
   toast.success("Download started");
   return true;
 }
 
+type Tab = "all" | "downloading" | "completed";
+
 function Downloads() {
   const search = Route.useSearch();
   const [items, setItems] = useState<GuestDownload[]>([]);
+  const [tab, setTab] = useState<Tab>("all");
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const allMovies = useAllMovies();
 
   useEffect(() => {
     const refresh = () => setItems(listGuestDownloads());
@@ -92,26 +102,75 @@ function Downloads() {
         /* ignore */
       }
     }
-    if (search.start === "1") {
-      window.history.replaceState({}, "", "/downloads");
-    }
+    if (search.start === "1") window.history.replaceState({}, "", "/downloads");
   }, [search.start, search.url, search.title, search.poster, search.year, search.quality]);
+
+  const filtered = useMemo(() => {
+    if (tab === "downloading") {
+      return items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused");
+    }
+    if (tab === "completed") return items.filter((i) => i.status === "ready");
+    return items;
+  }, [items, tab]);
+
+  // Rotating recommendations — change set based on time bucket so returning changes list
+  const interested = useMemo(() => {
+    const bucket = Math.floor(Date.now() / (1000 * 60 * 30)); // 30 min
+    const pool = allMovies.filter((m) => m.poster && !m.isHidden);
+    if (!pool.length) return [];
+    const start = (bucket * 7) % Math.max(1, pool.length);
+    const out = [];
+    for (let i = 0; i < 8; i++) out.push(pool[(start + i) % pool.length]);
+    return out;
+  }, [allMovies]);
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-2xl px-4 pb-24">
-        <PageHeader
-          compact
-          kicker="Library"
-          title="Downloads"
-          subtitle="No sign-in needed. Live progress while the file saves to your device."
-        />
+      <div className="mx-auto max-w-2xl px-4 pb-28 pt-16">
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-5">
+          <div
+            className="size-12 rounded-full grid place-items-center"
+            style={{ background: "linear-gradient(135deg, rgba(0,230,118,0.2), rgba(255,213,79,0.15))" }}
+          >
+            <Download className="size-6 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-white">Downloads</h1>
+            <p className="text-sm text-muted-foreground">Manage your downloaded movies</p>
+          </div>
+        </div>
 
-        <div className="mt-4 space-y-3">
-          {items.length === 0 && (
-            <div className="glass rounded-2xl p-10 text-center text-muted-foreground">
+        {/* Tabs */}
+        <div className="flex gap-2 mb-5 overflow-x-auto no-scrollbar">
+          {(
+            [
+              ["all", "All Downloads"],
+              ["downloading", "Downloading"],
+              ["completed", "Completed"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${
+                tab === id
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-white/5 text-muted-foreground border border-white/10"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* List */}
+        <div className="space-y-3">
+          {filtered.length === 0 && (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center text-muted-foreground">
               <Download className="mx-auto size-10 opacity-40 mb-3" />
-              <p className="font-medium text-foreground">No downloads yet</p>
+              <p className="font-medium text-foreground">No downloads here</p>
               <p className="text-sm mt-1">Open a movie and tap Download to start.</p>
               <Button asChild className="mt-4 rounded-full glow-emerald">
                 <Link to="/">Browse movies</Link>
@@ -119,120 +178,301 @@ function Downloads() {
             </div>
           )}
 
-          {items.map((it) => (
-            <DownloadCard key={it.id} item={it} onRemove={() => removeGuestDownload(it.id)} />
+          {filtered.map((it) => (
+            <DownloadCard
+              key={it.id}
+              item={it}
+              menuOpen={menuId === it.id}
+              onMenu={() => setMenuId(menuId === it.id ? null : it.id)}
+              onCloseMenu={() => setMenuId(null)}
+            />
           ))}
         </div>
+
+        {/* Interested in */}
+        {interested.length > 0 && (
+          <div className="mt-8">
+            <div className="flex items-center gap-2 mb-3">
+              <Star className="size-5 text-primary fill-primary" />
+              <div>
+                <h2 className="font-semibold text-white">Interested in</h2>
+                <p className="text-xs text-muted-foreground">You might also like these movies</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {interested.map((m) => (
+                <div key={m.id} className="rounded-2xl overflow-hidden border border-white/10 bg-white/[0.03]">
+                  <div className="relative aspect-[2/3] bg-muted">
+                    <img src={m.poster} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                  </div>
+                  <div className="p-2.5">
+                    <div className="font-semibold text-sm truncate">{m.title}</div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-0.5">
+                      <span>{m.year}</span>
+                      <Star className="size-3 text-primary fill-primary" />
+                      <span>{m.rating?.toFixed?.(1) ?? m.rating}</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      className="w-full mt-2 rounded-full h-8 text-xs glow-emerald"
+                      disabled={!m.movieUrl}
+                      onClick={() => {
+                        if (!m.movieUrl) {
+                          toast.error("No download link for this title");
+                          return;
+                        }
+                        enqueueGuestDownload({
+                          title: m.title,
+                          sourceUrl: m.movieUrl,
+                          poster: m.poster,
+                          year: m.year,
+                          quality: m.quality,
+                          movieId: m.id,
+                        });
+                        toast.success("Queued for download");
+                      }}
+                    >
+                      <Download className="size-3.5" /> Download
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </AppShell>
   );
 }
 
-function DownloadCard({ item, onRemove }: { item: GuestDownload; onRemove: () => void }) {
+function DownloadCard({
+  item,
+  menuOpen,
+  onMenu,
+  onCloseMenu,
+}: {
+  item: GuestDownload;
+  menuOpen: boolean;
+  onMenu: () => void;
+  onCloseMenu: () => void;
+}) {
   const pct = Math.max(0, Math.min(100, item.progress));
   const remaining =
     item.totalBytes && item.speedBps > 0
       ? Math.max(0, (item.totalBytes - item.downloadedBytes) / item.speedBps)
       : null;
+  const active = item.status === "downloading" || item.status === "queued" || item.status === "paused";
 
   return (
-    <div className="glass rounded-2xl p-3 flex gap-3 items-stretch">
-      <div className="w-16 h-24 rounded-lg overflow-hidden bg-muted shrink-0">
+    <div className="relative rounded-2xl border border-white/10 bg-white/[0.04] p-3 flex gap-3">
+      {/* Poster with play-while-download */}
+      <div className="relative w-[72px] h-[100px] rounded-xl overflow-hidden bg-muted shrink-0">
         {item.poster ? (
           <img src={item.poster} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <div className="w-full h-full grid place-items-center text-xs text-muted-foreground">No art</div>
-        )}
+        ) : null}
+        <Link
+          to="/movie/$id"
+          params={{ id: item.movieId || "home" }}
+          className="absolute inset-0 grid place-items-center bg-black/35"
+          onClick={(e) => {
+            if (!item.movieId) {
+              e.preventDefault();
+              // try play stream URL on movie page unknown — open source
+              window.open(item.sourceUrl, "_blank");
+            }
+          }}
+        >
+          <span className="size-9 rounded-full bg-black/55 border border-white/30 grid place-items-center text-white">
+            <Play className="size-4 fill-current ml-0.5" />
+          </span>
+        </Link>
       </div>
-      <div className="flex-1 min-w-0 flex flex-col">
+
+      <div className="flex-1 min-w-0">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <div className="font-semibold truncate">{item.title}</div>
-            <div className="text-[11px] text-muted-foreground">
-              {item.year ? `${item.year} · ` : ""}
-              {item.quality}
-              {item.totalBytes != null
-                ? ` · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}`
-                : item.downloadedBytes
-                  ? ` · ${formatBytes(item.downloadedBytes)}`
-                  : ""}
+            <div className="font-semibold text-white truncate">{item.title}</div>
+            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px]">
+              {item.year != null && (
+                <span className="text-muted-foreground">{item.year}</span>
+              )}
+              <span className="rounded px-1.5 py-0.5 bg-primary/20 text-primary font-bold text-[10px]">
+                {item.quality}
+              </span>
+              <span className="text-muted-foreground">
+                {item.totalBytes != null
+                  ? formatBytes(item.totalBytes)
+                  : item.downloadedBytes
+                    ? formatBytes(item.downloadedBytes)
+                    : "—"}
+              </span>
             </div>
           </div>
-          <StatusIcon status={item.status} />
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-lg font-bold text-primary tabular-nums">{pct}%</span>
+            <button type="button" onClick={onMenu} className="p-1.5 text-muted-foreground" aria-label="Menu">
+              <MoreVertical className="size-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="mt-2.5 h-2.5 rounded-full bg-white/10 overflow-hidden">
+        {/* Progress */}
+        <div className="mt-2.5 h-2 rounded-full bg-white/10 overflow-hidden">
           <div
-            className="h-full rounded-full transition-all duration-200"
+            className="h-full rounded-full transition-all"
             style={{
               width: `${pct}%`,
-              background: "linear-gradient(90deg, #00C853, #FFD700)",
+              background: "linear-gradient(90deg, #00e676, #ffd54f)",
             }}
           />
         </div>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
-          <span className="capitalize">
-            {item.status === "error" ? item.error || "Error" : item.status}
-            {item.status === "downloading" && item.speedBps > 0 ? ` · ${formatSpeed(item.speedBps)}` : ""}
-            {remaining != null && item.status === "downloading"
-              ? ` · ~${Math.ceil(remaining)}s left`
-              : ""}
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            {item.status === "downloading" && <Loader2 className="size-3 animate-spin text-primary" />}
+            {item.status === "paused" && <Pause className="size-3 text-primary" />}
+            <span className="capitalize">
+              {item.status === "error"
+                ? item.error || "Error"
+                : item.status === "ready"
+                  ? "Completed"
+                  : item.status === "paused"
+                    ? "Paused"
+                    : item.status === "queued"
+                      ? "Queued"
+                      : "Downloading…"}
+            </span>
+            {item.status === "downloading" && item.speedBps > 0 && (
+              <span className="text-primary font-medium">{formatSpeed(item.speedBps)}</span>
+            )}
           </span>
-          <span className="tabular-nums font-semibold text-foreground">{pct}%</span>
+          {remaining != null && item.status === "downloading" && (
+            <span>~{Math.ceil(remaining)}s Left</span>
+          )}
         </div>
 
-        <div className="mt-2 flex gap-2">
-          {item.status === "ready" && (
-            <Button
-              size="sm"
-              className="rounded-full h-8 text-xs glow-emerald"
-              onClick={() => {
-                enqueueGuestDownload({
-                  title: item.title,
-                  sourceUrl: item.sourceUrl,
-                  poster: item.poster,
-                  year: item.year,
-                  quality: item.quality,
-                  fileName: item.fileName,
-                });
-                toast.message("Saving again…");
-              }}
-            >
-              Save again
-            </Button>
-          )}
-          {item.status === "error" && (
-            <Button
-              size="sm"
-              className="rounded-full h-8 text-xs"
-              onClick={() => {
-                enqueueGuestDownload({
-                  title: item.title,
-                  sourceUrl: item.sourceUrl,
-                  poster: item.poster,
-                  year: item.year,
-                  quality: item.quality,
-                  fileName: item.fileName,
-                });
-              }}
-            >
-              Retry
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" className="rounded-full h-8 text-xs text-destructive" onClick={onRemove}>
-            <Trash2 className="size-3.5" /> Remove
-          </Button>
-        </div>
+        {/* Quick pause/resume */}
+        {active && (
+          <div className="mt-2 flex gap-2">
+            {item.status === "downloading" || item.status === "queued" ? (
+              <button
+                type="button"
+                onClick={() => pauseGuestDownload(item.id)}
+                className="size-9 rounded-full border border-primary/40 text-primary grid place-items-center"
+                aria-label="Pause"
+              >
+                <Pause className="size-4 fill-current" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => resumeGuestDownload(item.id)}
+                className="size-9 rounded-full border border-primary/40 text-primary grid place-items-center"
+                aria-label="Resume"
+              >
+                <Play className="size-4 fill-current ml-0.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Context menu */}
+      {menuOpen && (
+        <>
+          <button type="button" className="fixed inset-0 z-40" aria-label="Close menu" onClick={onCloseMenu} />
+          <div className="absolute right-2 top-12 z-50 w-56 rounded-2xl border border-white/10 bg-[#121212] shadow-2xl py-1.5 text-sm overflow-hidden">
+            {item.status === "downloading" || item.status === "queued" ? (
+              <MenuItem
+                icon={<Pause className="size-4" />}
+                label="Pause Download"
+                onClick={() => {
+                  pauseGuestDownload(item.id);
+                  onCloseMenu();
+                }}
+              />
+            ) : item.status === "paused" || item.status === "error" ? (
+              <MenuItem
+                icon={<Play className="size-4" />}
+                label="Resume Download"
+                onClick={() => {
+                  resumeGuestDownload(item.id);
+                  onCloseMenu();
+                }}
+              />
+            ) : null}
+            <MenuItem
+              icon={<Play className="size-4 text-primary" />}
+              label="Play While Downloading"
+              onClick={() => {
+                if (item.movieId) window.location.href = `/movie/${item.movieId}`;
+                else window.open(item.sourceUrl, "_blank");
+                onCloseMenu();
+              }}
+            />
+            <MenuItem
+              icon={<Download className="size-4" />}
+              label="Go to Download Page"
+              onClick={() => {
+                onCloseMenu();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+            <MenuItem
+              icon={<Link2 className="size-4" />}
+              label="Download Source"
+              onClick={() => {
+                navigator.clipboard?.writeText(item.sourceUrl);
+                toast.success("Link copied");
+                onCloseMenu();
+              }}
+            />
+            {item.movieId && (
+              <MenuItem
+                icon={<Info className="size-4" />}
+                label="Movie Page"
+                onClick={() => {
+                  window.location.href = `/movie/${item.movieId}`;
+                  onCloseMenu();
+                }}
+              />
+            )}
+            <MenuItem
+              icon={<Trash2 className="size-4 text-red-400" />}
+              label="Remove"
+              danger
+              onClick={() => {
+                removeGuestDownload(item.id);
+                onCloseMenu();
+              }}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
-function StatusIcon({ status }: { status: GuestDownload["status"] }) {
-  if (status === "downloading" || status === "queued") {
-    return <Loader2 className="size-5 text-primary animate-spin shrink-0" />;
-  }
-  if (status === "ready") return <CheckCircle2 className="size-5 text-primary shrink-0" />;
-  if (status === "error") return <AlertCircle className="size-5 text-destructive shrink-0" />;
-  return null;
+function MenuItem({
+  icon,
+  label,
+  onClick,
+  danger,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-white/5 ${
+        danger ? "text-red-400" : "text-white/90"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
 }

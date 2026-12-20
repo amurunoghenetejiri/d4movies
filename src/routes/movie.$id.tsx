@@ -240,6 +240,7 @@ function MovieWatchLayout({
       poster: m.poster || m.backdrop || "",
       year: String(m.year || ""),
       quality: m.quality || "HD",
+      movieId: m.id || "",
     };
     try {
       sessionStorage.setItem("d4_pending_download", JSON.stringify(payload));
@@ -257,6 +258,7 @@ function MovieWatchLayout({
         src={playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
+        storageKey={m.id ? `d4_resume_${m.id}` : undefined}
         subtitleUrl={(m as any).subtitleUrl || null}
         onBack={() => {
           try {
