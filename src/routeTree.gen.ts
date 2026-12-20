@@ -50,11 +50,13 @@ import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as ApiMovieDownloadRouteImport } from './routes/api/movie-download'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as CategorySlugRouteImport } from './routes/category.$slug'
 import { Route as MovieIdRouteImport } from './routes/movie.$id'
 import { Route as OmdbIdRouteImport } from './routes/omdb.$id'
 import { Route as TmdbIdRouteImport } from './routes/tmdb.$id'
 import { Route as TrailerIdRouteImport } from './routes/trailer.$id'
 import { Route as WatchIdRouteImport } from './routes/watch.$id'
+import { Route as ApiCatalogSlugRouteImport } from './routes/api/catalog.$slug'
 import { Route as MovieIdInfoRouteImport } from './routes/movie.$id.info'
 import { Route as MovieArchiveIdRouteImport } from './routes/movie.archive.$id'
 import { Route as WatchArchiveIdRouteImport } from './routes/watch.archive.$id'
@@ -264,6 +266,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CategorySlugRoute = CategorySlugRouteImport.update({
+  id: '/category/$slug',
+  path: '/category/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MovieIdRoute = MovieIdRouteImport.update({
   id: '/movie/$id',
   path: '/movie/$id',
@@ -287,6 +294,11 @@ const TrailerIdRoute = TrailerIdRouteImport.update({
 const WatchIdRoute = WatchIdRouteImport.update({
   id: '/watch/$id',
   path: '/watch/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCatalogSlugRoute = ApiCatalogSlugRouteImport.update({
+  id: '/api/catalog/$slug',
+  path: '/api/catalog/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MovieIdInfoRoute = MovieIdInfoRouteImport.update({
@@ -347,11 +359,13 @@ export interface FileRoutesByFullPath {
   '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/category/$slug': typeof CategorySlugRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/api/catalog/$slug': typeof ApiCatalogSlugRoute
   '/movie/$id/info': typeof MovieIdInfoRoute
   '/movie/archive/$id': typeof MovieArchiveIdRoute
   '/watch/archive/$id': typeof WatchArchiveIdRoute
@@ -398,11 +412,13 @@ export interface FileRoutesByTo {
   '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/category/$slug': typeof CategorySlugRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/api/catalog/$slug': typeof ApiCatalogSlugRoute
   '/movie/$id/info': typeof MovieIdInfoRoute
   '/movie/archive/$id': typeof MovieArchiveIdRoute
   '/watch/archive/$id': typeof WatchArchiveIdRoute
@@ -450,11 +466,13 @@ export interface FileRoutesById {
   '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/category/$slug': typeof CategorySlugRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
   '/trailer/$id': typeof TrailerIdRoute
   '/watch/$id': typeof WatchIdRoute
+  '/api/catalog/$slug': typeof ApiCatalogSlugRoute
   '/movie/$id/info': typeof MovieIdInfoRoute
   '/movie/archive/$id': typeof MovieArchiveIdRoute
   '/watch/archive/$id': typeof WatchArchiveIdRoute
@@ -503,11 +521,13 @@ export interface FileRouteTypes {
     | '/api/movie-download'
     | '/api/youtube'
     | '/auth/callback'
+    | '/category/$slug'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/api/catalog/$slug'
     | '/movie/$id/info'
     | '/movie/archive/$id'
     | '/watch/archive/$id'
@@ -554,11 +574,13 @@ export interface FileRouteTypes {
     | '/api/movie-download'
     | '/api/youtube'
     | '/auth/callback'
+    | '/category/$slug'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/api/catalog/$slug'
     | '/movie/$id/info'
     | '/movie/archive/$id'
     | '/watch/archive/$id'
@@ -605,11 +627,13 @@ export interface FileRouteTypes {
     | '/api/movie-download'
     | '/api/youtube'
     | '/auth/callback'
+    | '/category/$slug'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
     | '/trailer/$id'
     | '/watch/$id'
+    | '/api/catalog/$slug'
     | '/movie/$id/info'
     | '/movie/archive/$id'
     | '/watch/archive/$id'
@@ -657,11 +681,13 @@ export interface RootRouteChildren {
   ApiMovieDownloadRoute: typeof ApiMovieDownloadRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  CategorySlugRoute: typeof CategorySlugRoute
   MovieIdRoute: typeof MovieIdRouteWithChildren
   OmdbIdRoute: typeof OmdbIdRoute
   TmdbIdRoute: typeof TmdbIdRoute
   TrailerIdRoute: typeof TrailerIdRoute
   WatchIdRoute: typeof WatchIdRoute
+  ApiCatalogSlugRoute: typeof ApiCatalogSlugRoute
   MovieArchiveIdRoute: typeof MovieArchiveIdRoute
   WatchArchiveIdRoute: typeof WatchArchiveIdRoute
 }
@@ -955,6 +981,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/category/$slug': {
+      id: '/category/$slug'
+      path: '/category/$slug'
+      fullPath: '/category/$slug'
+      preLoaderRoute: typeof CategorySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/movie/$id': {
       id: '/movie/$id'
       path: '/movie/$id'
@@ -988,6 +1021,13 @@ declare module '@tanstack/react-router' {
       path: '/watch/$id'
       fullPath: '/watch/$id'
       preLoaderRoute: typeof WatchIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/catalog/$slug': {
+      id: '/api/catalog/$slug'
+      path: '/api/catalog/$slug'
+      fullPath: '/api/catalog/$slug'
+      preLoaderRoute: typeof ApiCatalogSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/movie/$id/info': {
@@ -1067,11 +1107,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMovieDownloadRoute: ApiMovieDownloadRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  CategorySlugRoute: CategorySlugRoute,
   MovieIdRoute: MovieIdRouteWithChildren,
   OmdbIdRoute: OmdbIdRoute,
   TmdbIdRoute: TmdbIdRoute,
   TrailerIdRoute: TrailerIdRoute,
   WatchIdRoute: WatchIdRoute,
+  ApiCatalogSlugRoute: ApiCatalogSlugRoute,
   MovieArchiveIdRoute: MovieArchiveIdRoute,
   WatchArchiveIdRoute: WatchArchiveIdRoute,
 }

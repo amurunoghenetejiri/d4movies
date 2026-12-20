@@ -5,6 +5,7 @@ import { HeroCarousel } from "@/components/movies/HeroCarousel";
 import { MovieRow } from "@/components/movies/MovieRow";
 import { TmdbRow } from "@/components/movies/TmdbRow";
 import { TmdbCard } from "@/components/movies/TmdbCard";
+import { CatalogRow } from "@/components/movies/CatalogRow";
 import { useAllMovies, useUploadedByTmdb } from "@/lib/movies";
 import { useHistory } from "@/lib/user-data";
 import { useAuth } from "@/hooks/use-auth";
@@ -164,6 +165,12 @@ function Home() {
           <MovieRow title="For You" subtitle="Picked for your taste" movies={movies.slice(0, 7)} />
         )}
 
+        {/* World cinema categories — local playable titles first, then API */}
+        <CatalogRow slug="nollywood" />
+        <CatalogRow slug="k-drama" />
+        <CatalogRow slug="c-drama" />
+        <CatalogRow slug="anime" />
+
         <TmdbRow title="Trending" subtitle="Hot right now" items={rowTrending.trendingU} loading={trending.isLoading} />
         <TmdbRow title="Popular Movies" subtitle="The crowd favorites" items={rowTrending.popularU} loading={popular.isLoading} />
         <TmdbRow title="Top Rated" subtitle="Critically acclaimed" items={rowTrending.topU} loading={topRated.isLoading} />
@@ -176,7 +183,6 @@ function Home() {
         <TmdbRow title="Horror" items={rowTrending.horrorU} loading={horror.isLoading} />
         <TmdbRow title="Romance" items={rowTrending.romanceU} loading={romance.isLoading} />
         <TmdbRow title="Animation" items={rowTrending.animationU} loading={animation.isLoading} />
-        <TmdbRow title="Nollywood" subtitle="Nigerian cinema" items={nollywoodItems} loading={nollywood.isLoading} />
 
         {/* Endless feed */}
         {TMDB_ENABLED && (
