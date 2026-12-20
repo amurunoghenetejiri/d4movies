@@ -113,20 +113,34 @@ function Downloads() {
     return items;
   }, [items, tab]);
 
-  // Rotating recommendations — change set based on time bucket so returning changes list
+  // Rotating recommendations — exclude already downloading / completed
   const interested = useMemo(() => {
-    const bucket = Math.floor(Date.now() / (1000 * 60 * 30)); // 30 min
-    const pool = allMovies.filter((m) => m.poster && !m.isHidden);
+    const busy = new Set(
+      items.flatMap((d) => {
+        const keys = [d.title.toLowerCase()];
+        if (d.movieId) keys.push(d.movieId);
+        return keys;
+      }),
+    );
+    const bucket = Math.floor(Date.now() / (1000 * 60 * 20));
+    const pool = allMovies.filter(
+      (m) =>
+        m.poster &&
+        !m.isHidden &&
+        m.movieUrl &&
+        !busy.has(m.id) &&
+        !busy.has(m.title.toLowerCase()),
+    );
     if (!pool.length) return [];
-    const start = (bucket * 7) % Math.max(1, pool.length);
+    const start = (bucket * 11) % Math.max(1, pool.length);
     const out = [];
-    for (let i = 0; i < 8; i++) out.push(pool[(start + i) % pool.length]);
+    for (let i = 0; i < 8 && i < pool.length; i++) out.push(pool[(start + i) % pool.length]);
     return out;
-  }, [allMovies]);
+  }, [allMovies, items]);
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-2xl px-4 pb-28 pt-16">
+      <div className="mx-auto w-full max-w-6xl px-3 sm:px-4 pb-28 pt-16">
         {/* Header */}
         <div className="flex items-center gap-3 mb-5">
           <div
@@ -199,22 +213,22 @@ function Downloads() {
                 <p className="text-xs text-muted-foreground">You might also like these movies</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
               {interested.map((m) => (
                 <div key={m.id} className="rounded-2xl overflow-hidden border border-white/10 bg-white/[0.03]">
                   <div className="relative aspect-[2/3] bg-muted">
                     <img src={m.poster} alt="" className="absolute inset-0 w-full h-full object-cover" />
                   </div>
-                  <div className="p-2.5">
-                    <div className="font-semibold text-sm truncate">{m.title}</div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-0.5">
+                  <div className="p-1.5 sm:p-2">
+                    <div className="font-semibold text-[11px] sm:text-sm truncate leading-tight">{m.title}</div>
+                    <div className="flex items-center gap-1 text-[10px] text-muted-foreground mt-0.5">
                       <span>{m.year}</span>
-                      <Star className="size-3 text-primary fill-primary" />
+                      <Star className="size-2.5 text-primary fill-primary" />
                       <span>{m.rating?.toFixed?.(1) ?? m.rating}</span>
                     </div>
                     <Button
                       size="sm"
-                      className="w-full mt-2 rounded-full h-8 text-xs glow-emerald"
+                      className="w-full mt-1.5 rounded-full h-7 text-[10px] sm:text-xs glow-emerald"
                       disabled={!m.movieUrl}
                       onClick={() => {
                         if (!m.movieUrl) {
@@ -264,9 +278,9 @@ function DownloadCard({
   const active = item.status === "downloading" || item.status === "queued" || item.status === "paused";
 
   return (
-    <div className="relative rounded-2xl border border-white/10 bg-white/[0.04] p-3 flex gap-3">
+    <div className="relative rounded-xl sm:rounded-2xl border border-white/10 bg-white/[0.04] p-2 sm:p-3 flex gap-2 sm:gap-3">
       {/* Poster with play-while-download */}
-      <div className="relative w-[72px] h-[100px] rounded-xl overflow-hidden bg-muted shrink-0">
+      <div className="relative w-[56px] h-[80px] sm:w-[72px] sm:h-[100px] rounded-lg sm:rounded-xl overflow-hidden bg-muted shrink-0">
         {item.poster ? (
           <img src={item.poster} alt="" className="w-full h-full object-cover" />
         ) : null}

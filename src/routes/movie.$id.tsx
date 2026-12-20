@@ -253,8 +253,9 @@ function MovieWatchLayout({
   };
 
   return (
-    <div className="pb-6 max-w-3xl mx-auto w-full overflow-x-hidden bg-background min-h-screen">
+    <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
             <CustomVideoPlayer
+        sticky
         src={playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
@@ -270,7 +271,7 @@ function MovieWatchLayout({
         }}
       />
 
-      <div className="px-3 pt-3">
+      <div className="px-3 pt-3 max-w-5xl mx-auto w-full">
         <div className="flex items-start justify-between gap-2">
           <h1 className="text-lg font-bold leading-snug flex-1">
             <span className="text-gradient-emerald">{m.title}</span>

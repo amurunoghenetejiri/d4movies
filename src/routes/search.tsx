@@ -136,7 +136,7 @@ function SearchPage() {
           </form>
         </div>
 
-        <div className="relative z-10 px-4 mt-5 space-y-6">
+        <div className="relative z-10 px-3 sm:px-4 mt-5 space-y-6 max-w-7xl mx-auto w-full">
           {!hasQuery && recent.length > 0 && (
             <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 backdrop-blur-sm">
               <div className="flex items-center justify-between mb-2.5">
@@ -194,7 +194,7 @@ function SearchPage() {
               {libHits.length > 0 && (
                 <div className="mb-4">
                   <p className="text-[11px] text-primary mb-2 font-medium">On D4MOVIES</p>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 sm:gap-2.5">
                     {libHits.map((m) => (
                       <Link
                         key={m.id}
@@ -214,7 +214,7 @@ function SearchPage() {
                 </div>
               )}
               {TMDB_ENABLED && (
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 sm:gap-2.5">
                   {tmdbHits.map((it) => (
                     <TmdbCard key={`${it.media_type}-${it.id}`} item={it} size="sm" fill />
                   ))}
@@ -240,7 +240,7 @@ function SearchPage() {
                   See All →
                 </Link>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 sm:gap-2.5">
                 {(popular.data ?? []).slice(0, 12).map((it) => (
                   <TmdbCard key={it.id} item={it} size="sm" fill />
                 ))}

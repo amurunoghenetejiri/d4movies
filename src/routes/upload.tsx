@@ -318,6 +318,8 @@ function UploadPage() {
 
   const results = (search.data ?? [])
     .filter((r) => r.media_type === "movie" || r.media_type === "tv")
+    // Prefer titles not already on the catalogue for the suggestion list
+    .filter((r) => !uploadedTmdb.has(r.id))
     .slice()
     .sort((a, b) => {
       const qa = debounced.trim().toLowerCase();
