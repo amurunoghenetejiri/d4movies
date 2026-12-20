@@ -40,8 +40,12 @@ function CategoryPage() {
   const pageSize = 24;
 
   const all = useMemo(() => {
-    const local = matchLocalMovies(movies, slug);
-    return mergeCatalog(local, remote.data ?? [], 80);
+    try {
+      const local = matchLocalMovies(movies, slug);
+      return mergeCatalog(local, remote.data ?? [], 80);
+    } catch {
+      return [];
+    }
   }, [movies, remote.data, slug]);
 
   const visible = all.slice(0, page * pageSize);
@@ -92,14 +96,15 @@ function CategoryPage() {
 
 function GridCard({ item }: { item: CatalogItem }) {
   const [src, setSrc] = useState(item.poster || titlePlaceholder(item.title, item.year));
-  const to = item.playable && item.localId
-    ? `/movie/${item.localId}`
-    : item.tmdbId
-      ? `/tmdb/${item.tmdbId}`
-      : "#";
+  const href =
+    item.playable && item.localId
+      ? `/movie/${item.localId}`
+      : item.tmdbId
+        ? `/tmdb/${item.tmdbId}`
+        : `/search?q=${encodeURIComponent(item.title)}`;
 
   return (
-    <Link to={to as any} className="group block">
+    <Link to={href} className="group block">
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
         <img
           src={src}
@@ -111,7 +116,7 @@ function GridCard({ item }: { item: CatalogItem }) {
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
         {item.rating > 0 && (
           <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
-            <Star className="size-2.5 fill-gold text-gold" /> {item.rating.toFixed(1)}
+            <Star className="size-2.5 fill-gold text-gold" /> {Number(item.rating).toFixed(1)}
           </span>
         )}
         <span className="absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white/90">

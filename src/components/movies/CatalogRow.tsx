@@ -10,21 +10,17 @@ import {
   type CatalogItem,
   type CatalogSlug,
 } from "@/lib/catalog-categories";
+import { fetchCatalogSlug } from "@/lib/catalog-fetch";
 import { titlePlaceholder } from "@/lib/poster-resolver";
-
-async function fetchCatalog(slug: CatalogSlug): Promise<CatalogItem[]> {
-  const res = await fetch(`/api/catalog/${slug}`);
-  if (!res.ok) return [];
-  const data = (await res.json()) as { items?: CatalogItem[] };
-  return data.items ?? [];
-}
 
 export function useCatalogCategory(slug: CatalogSlug) {
   return useQuery({
     queryKey: ["catalog", slug],
-    queryFn: () => fetchCatalog(slug),
+    queryFn: () => fetchCatalogSlug(slug),
     staleTime: 30 * 60_000,
+    gcTime: 6 * 60 * 60_000,
     retry: 1,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -32,7 +28,7 @@ function SkeletonCard() {
   return (
     <div className="shrink-0 w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 md:w-32 animate-pulse">
       <div className="aspect-[2/3] rounded-xl bg-muted/80" />
-      <div className="mt-1.5 h-3 w-4/5 rounded bg-muted/60" />
+      <div className="mt-1.5 h-3 w-[80%] rounded bg-muted/60" />
       <div className="mt-1 h-2.5 w-1/2 rounded bg-muted/40" />
     </div>
   );
@@ -40,26 +36,31 @@ function SkeletonCard() {
 
 function CatalogCard({ item }: { item: CatalogItem }) {
   const [src, setSrc] = useState(item.poster || titlePlaceholder(item.title, item.year));
-  const link = item.playable && item.localId
-    ? ({ to: "/movie/$id" as const, params: { id: item.localId } })
-    : item.tmdbId
-      ? ({ to: "/tmdb/$id" as const, params: { id: String(item.tmdbId) } })
-      : ({ to: "/category/$slug" as const, params: { slug: "anime" } });
+
+  const href =
+    item.playable && item.localId
+      ? `/movie/${item.localId}`
+      : item.tmdbId
+        ? `/tmdb/${item.tmdbId}`
+        : item.anilistId
+          ? `/search?q=${encodeURIComponent(item.title)}`
+          : `/search?q=${encodeURIComponent(item.title)}`;
 
   return (
-    <Link {...(link as any)} className="group relative shrink-0 w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 md:w-32 block">
+    <Link to={href} className="group relative shrink-0 w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 md:w-32 block">
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
         <img
           src={src}
           alt={item.title}
           loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           onError={() => setSrc(titlePlaceholder(item.title, item.year))}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
         {item.rating > 0 && (
           <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
-            <Star className="size-2.5 fill-gold text-gold" /> {item.rating.toFixed(1)}
+            <Star className="size-2.5 fill-gold text-gold" /> {Number(item.rating).toFixed(1)}
           </span>
         )}
         <span className="absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/90 backdrop-blur-sm">
@@ -92,12 +93,15 @@ export function CatalogRow({ slug }: { slug: CatalogSlug }) {
   const remote = useCatalogCategory(slug);
 
   const items = useMemo(() => {
-    const local = matchLocalMovies(movies, slug);
-    if (remote.isError && !remote.data?.length && local.length === 0) return [];
-    return mergeCatalog(local, remote.data ?? [], 24);
+    try {
+      const local = matchLocalMovies(movies, slug);
+      if (remote.isError && !(remote.data?.length) && local.length === 0) return [];
+      return mergeCatalog(local, remote.data ?? [], 24);
+    } catch {
+      return [];
+    }
   }, [movies, remote.data, remote.isError, slug]);
 
-  // Hide row completely on hard failure with no local data
   if (remote.isError && items.length === 0) return null;
   if (!remote.isLoading && items.length === 0) return null;
 
