@@ -259,7 +259,7 @@ function MovieWatchLayout({
 
   return (
     <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
-      {/* Sticky player: stays at top while only page content scrolls */}
+      {/* Fixed player at top; spacer height synced via --d4-player-h (no blank gap) */}
       <CustomVideoPlayer
         key={m.id}
         sticky
@@ -276,6 +276,11 @@ function MovieWatchLayout({
             window.location.href = "/";
           }
         }}
+      />
+      <div
+        aria-hidden
+        className="w-full shrink-0"
+        style={{ height: "var(--d4-player-h, 40vw)" }}
       />
 
       <div className="px-3 pt-3 max-w-5xl mx-auto w-full">

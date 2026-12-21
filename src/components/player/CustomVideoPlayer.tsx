@@ -158,6 +158,29 @@ export function CustomVideoPlayer({
     document.addEventListener("fullscreenchange", onFs);
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
+
+  // Publish player height so the movie page spacer matches exactly (no blank gap)
+  useEffect(() => {
+    if (!sticky || isFullscreen) {
+      document.documentElement.style.removeProperty("--d4-player-h");
+      return;
+    }
+    const el = containerRef.current;
+    if (!el) return;
+    const publish = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) document.documentElement.style.setProperty("--d4-player-h", `${Math.round(h)}px`);
+    };
+    publish();
+    const ro = new ResizeObserver(publish);
+    ro.observe(el);
+    window.addEventListener("resize", publish);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", publish);
+      document.documentElement.style.removeProperty("--d4-player-h");
+    };
+  }, [sticky, isFullscreen, src]);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -221,6 +244,92 @@ export function CustomVideoPlayer({
     } catch { /* ignore */ }
     bumpUI();
   };
+
+  const togglePip = async (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (document.pictureInPictureEnabled && typeof v.requestPictureInPicture === "function") {
+        await v.requestPictureInPicture();
+      }
+    } catch { /* ignore */ }
+    bumpUI();
+  };
+
+  // Laptop / desktop keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable) return;
+      if (!videoRef.current) return;
+      switch (e.key) {
+        case " ":
+        case "k":
+        case "K":
+          e.preventDefault();
+          togglePlay();
+          break;
+        case "ArrowRight":
+        case "l":
+        case "L":
+          e.preventDefault();
+          seekBy(10);
+          break;
+        case "ArrowLeft":
+        case "j":
+        case "J":
+          e.preventDefault();
+          seekBy(-10);
+          break;
+        case "ArrowUp":
+          e.preventDefault();
+          applyVolume((videoRef.current?.volume ?? volume) + 0.07);
+          setShowVol(true);
+          setTimeout(() => setShowVol(false), 800);
+          bumpUI();
+          break;
+        case "ArrowDown":
+          e.preventDefault();
+          applyVolume((videoRef.current?.volume ?? volume) - 0.07);
+          setShowVol(true);
+          setTimeout(() => setShowVol(false), 800);
+          bumpUI();
+          break;
+        case "f":
+        case "F":
+          e.preventDefault();
+          void toggleFs();
+          break;
+        case "m":
+        case "M": {
+          e.preventDefault();
+          const cur = videoRef.current?.volume ?? volume;
+          const isMuted = videoRef.current?.muted || cur === 0;
+          applyVolume(isMuted ? (volume || 1) : 0);
+          setShowVol(true);
+          setTimeout(() => setShowVol(false), 800);
+          break;
+        }
+        case "p":
+        case "P":
+          e.preventDefault();
+          void togglePip();
+          break;
+        case "Escape":
+          if (document.fullscreenElement) void document.exitFullscreen();
+          break;
+        default:
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const onGestureDown = (e: React.PointerEvent) => {
     if (locked) return;
     const v = videoRef.current;
@@ -365,7 +474,7 @@ export function CustomVideoPlayer({
       ref={containerRef}
       className={`relative w-full bg-black overflow-hidden select-none ${
         !isFullscreen
-          ? `${sticky ? "sticky top-0 z-40" : ""} aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[58vh] lg:max-h-[64vh]`
+          ? `${sticky ? "fixed top-0 left-0 right-0 z-40" : ""} aspect-video max-h-[42vh] sm:max-h-[52vh] md:max-h-[58vh] lg:max-h-[64vh]`
           : "fixed inset-0 z-[100] h-[100dvh] w-screen !max-h-none !aspect-auto"
       } ${className || ""}`}
     >
@@ -484,6 +593,9 @@ export function CustomVideoPlayer({
                   <span className="shrink-0 text-[11px] tabular-nums text-white/90">
                     {fmtClock(cur)}/{fmtClock(dur)}
                   </span>
+                  <button type="button" onClick={togglePip} className="shrink-0 p-1.5 -m-1" aria-label="Picture in picture">
+                    <PictureInPicture2 className="size-5" />
+                  </button>
                   <button type="button" onClick={toggleFs} className="shrink-0 p-1.5 -m-1" aria-label="Fullscreen">
                     <Maximize className="size-5" />
                   </button>
@@ -531,6 +643,9 @@ export function CustomVideoPlayer({
                     </button>
                     <span className="text-xs tabular-nums text-white/90">{fmtClock(cur)} / {fmtClock(dur)}</span>
                   </div>
+                  <button type="button" onClick={togglePip} className="p-1" aria-label="Picture in picture">
+                    <PictureInPicture2 className="size-5" />
+                  </button>
                   <button type="button" onClick={toggleFs} className="p-1" aria-label="Exit fullscreen">
                     <Minimize className="size-5" />
                   </button>

@@ -208,7 +208,7 @@ function Downloads() {
         {interested.length > 0 && (
           <div className="mt-8">
             <div className="flex items-center gap-2 mb-3">
-              <Star className="size-5 text-primary fill-primary" />
+              <Star className="size-5 text-gold fill-gold" />
               <div>
                 <h2 className="font-semibold text-white">Interested in</h2>
                 <p className="text-xs text-muted-foreground">You might also like these movies</p>
@@ -217,21 +217,27 @@ function Downloads() {
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
               {interested.map((m) => (
                 <div key={m.id} className="rounded-2xl overflow-hidden border border-white/10 bg-white/[0.03]">
-                  <div className="relative aspect-[2/3] bg-muted">
-                    <img src={m.poster} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                  </div>
-                  <div className="p-1.5 sm:p-2">
-                    <div className="font-semibold text-[11px] sm:text-sm truncate leading-tight">{m.title}</div>
-                    <div className="flex items-center gap-1 text-[10px] text-muted-foreground mt-0.5">
-                      <span>{m.year}</span>
-                      <Star className="size-2.5 text-primary fill-primary" />
-                      <span>{m.rating?.toFixed?.(1) ?? m.rating}</span>
+                  <Link to="/movie/$id" params={{ id: m.id }} className="block">
+                    <div className="relative aspect-[2/3] bg-muted">
+                      <img src={m.poster} alt={m.title} className="absolute inset-0 w-full h-full object-cover" />
                     </div>
+                    <div className="p-1.5 sm:p-2 pb-0">
+                      <div className="font-semibold text-[11px] sm:text-sm truncate leading-tight text-white">{m.title}</div>
+                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground mt-0.5">
+                        <span>{m.year}</span>
+                        <Star className="size-2.5 text-gold fill-gold" />
+                        <span>{m.rating?.toFixed?.(1) ?? m.rating}</span>
+                      </div>
+                    </div>
+                  </Link>
+                  <div className="p-1.5 sm:p-2 pt-1.5">
                     <Button
                       size="sm"
-                      className="w-full mt-1.5 rounded-full h-7 text-[10px] sm:text-xs glow-emerald"
+                      className="w-full rounded-full h-7 text-[10px] sm:text-xs glow-emerald"
                       disabled={!m.movieUrl}
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
                         if (!m.movieUrl) {
                           toast.error("No download link for this title");
                           return;
@@ -244,7 +250,7 @@ function Downloads() {
                           quality: m.quality,
                           movieId: m.id,
                         });
-                        toast.success("Queued for download");
+                        toast.success("Download started");
                       }}
                     >
                       <Download className="size-3.5" /> Download

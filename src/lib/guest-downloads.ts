@@ -272,9 +272,12 @@ async function runDownload(id: string) {
 }
 
 function finishWithBlob(id: string, blob: Blob, fileName: string) {
-  const typed = blob.type && blob.type !== "application/octet-stream"
-    ? blob
-    : new Blob([blob], { type: mimeForName(fileName) });
+  // Always ship as video/mp4 + .mp4 so Android/iOS gallery & players accept the file
+  const safeName = (fileName || "movie.mp4")
+    .replace(/\.mkv$/i, ".mp4")
+    .replace(/\.webm$/i, ".mp4");
+  const finalName = /\.(mp4|m4v)$/i.test(safeName) ? safeName : `${safeName.replace(/\.[^.]+$/, "") || "movie"}.mp4`;
+  const typed = new Blob([blob], { type: "video/mp4" });
   const objectUrl = URL.createObjectURL(typed);
   blobUrls.set(id, objectUrl);
   chunksStore.delete(id);
@@ -283,14 +286,14 @@ function finishWithBlob(id: string, blob: Blob, fileName: string) {
     progress: 100,
     downloadedBytes: typed.size,
     speedBps: 0,
+    fileName: finalName,
   });
   const a = document.createElement("a");
   a.href = objectUrl;
-  a.download = fileName.endsWith(".mp4") || fileName.endsWith(".webm") || fileName.endsWith(".m4v")
-    ? fileName
-    : fileName.replace(/\.mkv$/i, ".mp4");
+  a.download = finalName;
   a.rel = "noopener";
-  a.type = mimeForName(a.download);
+  a.type = "video/mp4";
+  a.setAttribute("type", "video/mp4");
   document.body.appendChild(a);
   a.click();
   a.remove();
