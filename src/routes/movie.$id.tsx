@@ -259,15 +259,54 @@ function MovieWatchLayout({
 
   return (
     <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
-      {/* Fixed player at top; spacer height synced via --d4-player-h (no blank gap) */}
+      {/* Sticky player stays at top; no spacer = no black gap */}
       <CustomVideoPlayer
-        key={m.id}
+        key={`${m.id}-${playUrl}`}
         sticky
         src={playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
-        storageKey={m.id ? `d4_resume_${m.id}` : undefined}
+        episodeLabel={
+          (() => {
+            const ep = sources.find((s) => s.url === playUrl);
+            if (!ep) return undefined;
+            if (ep.season != null && ep.episode != null)
+              return `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}${ep.label ? ` · ${ep.label}` : ""}`;
+            return ep.label || ep.quality || undefined;
+          })()
+        }
+        storageKey={m.id ? `d4_resume_${m.id}_${playUrl?.slice(-24) || ""}` : undefined}
         subtitleUrl={(m as any).subtitleUrl || null}
+        hasPrevEpisode={
+          (() => {
+            const list = season === "all" ? sources : sources.filter((s) => s.season === season);
+            const idx = list.findIndex((s) => s.url === playUrl);
+            return idx > 0;
+          })()
+        }
+        hasNextEpisode={
+          (() => {
+            const list = season === "all" ? sources : sources.filter((s) => s.season === season);
+            const idx = list.findIndex((s) => s.url === playUrl);
+            return idx >= 0 && idx < list.length - 1;
+          })()
+        }
+        onPrevEpisode={() => {
+          const list = season === "all" ? sources : sources.filter((s) => s.season === season);
+          const idx = list.findIndex((s) => s.url === playUrl);
+          if (idx > 0) {
+            setActiveUrl(list[idx - 1].url);
+            toast.message(list[idx - 1].label || list[idx - 1].quality || "Previous episode");
+          }
+        }}
+        onNextEpisode={() => {
+          const list = season === "all" ? sources : sources.filter((s) => s.season === season);
+          const idx = list.findIndex((s) => s.url === playUrl);
+          if (idx >= 0 && idx < list.length - 1) {
+            setActiveUrl(list[idx + 1].url);
+            toast.message(list[idx + 1].label || list[idx + 1].quality || "Next episode");
+          }
+        }}
         onBack={() => {
           try {
             if (window.history.length > 1) window.history.back();
@@ -276,11 +315,6 @@ function MovieWatchLayout({
             window.location.href = "/";
           }
         }}
-      />
-      <div
-        aria-hidden
-        className="w-full shrink-0"
-        style={{ height: "var(--d4-player-h, 40vw)" }}
       />
 
       <div className="px-3 pt-3 max-w-5xl mx-auto w-full">
