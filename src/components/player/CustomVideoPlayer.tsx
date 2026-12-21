@@ -85,50 +85,20 @@ export function CustomVideoPlayer({
     mode: null, startX: 0, startY: 0, startVol: 1, startBright: 1, startTime: 0, moved: false, pointerId: null,
   });
   const resumeKey = storageKey || (src ? `d4_resume_${src.slice(-48)}` : null);
-  const ensureAudioGraph = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    try {
-      if (!audioCtxRef.current) {
-        const Ctx = window.AudioContext || (window as any).webkitAudioContext;
-        if (!Ctx) return;
-        audioCtxRef.current = new Ctx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === "suspended") void ctx.resume();
-      if (!sourceNodeRef.current) {
-        sourceNodeRef.current = ctx.createMediaElementSource(v);
-        gainRef.current = ctx.createGain();
-        gainRef.current.gain.value = 1;
-        sourceNodeRef.current.connect(gainRef.current);
-        gainRef.current.connect(ctx.destination);
-      }
-    } catch {
-      /* already wired */
-    }
-  }, []);
-
-  /** Volume 0–1.5 (150% boost via Web Audio when > 100%) */
+    /** Volume 0–100% via standard HTMLMediaElement (reliable on mobile) */
   const applyVolume = useCallback((vol: number) => {
-    const clamped = Math.max(0, Math.min(1.5, vol));
+    const clamped = Math.max(0, Math.min(1, vol));
     setVolume(clamped);
     setMuted(clamped === 0);
     const v = videoRef.current;
     if (!v) return;
-    v.muted = clamped === 0;
-    if (clamped <= 1) {
+    try {
       v.volume = clamped;
-      if (gainRef.current) gainRef.current.gain.value = 1;
-    } else {
-      v.volume = 1;
-      ensureAudioGraph();
-      if (gainRef.current) gainRef.current.gain.value = clamped;
-      else {
-        // fallback if WebAudio blocked
-        v.volume = 1;
-      }
+      v.muted = clamped === 0;
+    } catch {
+      /* ignore */
     }
-  }, [ensureAudioGraph]);
+  }, []);
   const bumpUI = useCallback(() => {
     if (locked) return;
     setShowUI(true);
@@ -154,7 +124,6 @@ export function CustomVideoPlayer({
     lastToggleAt.current = now;
     const v = videoRef.current;
     if (!v) return;
-    ensureAudioGraph();
     if (v.muted || volume === 0) applyVolume(volume === 0 ? 1 : volume);
     if (v.paused) {
       void v.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
@@ -261,7 +230,20 @@ export function CustomVideoPlayer({
       } catch { /* ignore */ }
     };
     const onWait = () => setBuffering(true);
-    const onPlaying = () => { setBuffering(false); setPlaying(true); setError(null); };
+    const onPlaying = () => {
+      setBuffering(false);
+      setPlaying(true);
+      setError(null);
+      // Guarantee audible output after user gesture
+      try {
+        if (v.volume === 0 || v.muted) {
+          v.volume = volume > 0 ? volume : 1;
+          v.muted = false;
+          setVolume(v.volume);
+          setMuted(false);
+        }
+      } catch { /* ignore */ }
+    };
     const onPause = () => setPlaying(false);
     const onErr = () => setError("Could not load this stream");
     v.addEventListener("timeupdate", onTime);
@@ -492,8 +474,8 @@ export function CustomVideoPlayer({
   const progress = dur ? (cur / dur) * 100 : 0;
   const bufPct = dur ? Math.min(100, (buffered / dur) * 100) : 0;
   const objectFit = fit === "cover" ? "object-cover" : fit === "fill" ? "object-fill" : "object-contain";
-  const volPct = Math.round(Math.min(100, (volume / 1.5) * 100));
-  const volLabel = `${Math.round(volume * 100)}%`;
+  const volPct = Math.round(volume * 100);
+  const volLabel = `${Math.round(Math.max(0, Math.min(100, volume * 100)))}%`;
   const onBarPointer = (clientX: number, target: HTMLElement) => {
     const rect = target.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));

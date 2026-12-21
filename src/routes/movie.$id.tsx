@@ -198,6 +198,8 @@ function MovieWatchLayout({
   const [showTrailer, setShowTrailer] = useState(false);
   const [season, setSeason] = useState<number | "all">("all");
   const [activeUrl, setActiveUrl] = useState(() => sources[0]?.url || m.movieUrl || "");
+  const [dlTick, setDlTick] = useState(0);
+  useEffect(() => subscribeGuestDownloads(() => setDlTick((x) => x + 1)), []);
   // Always pick the correct stream when navigating between movies (More like this / You may also like)
   useEffect(() => {
     setActiveUrl(sources[0]?.url || m.movieUrl || "");

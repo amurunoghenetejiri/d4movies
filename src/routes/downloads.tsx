@@ -106,7 +106,7 @@ function Downloads() {
       const t = new URLSearchParams(window.location.search).get("tab");
       if (t === "downloading" || t === "completed" || t === "all") return t;
     } catch { /* ignore */ }
-    return "all";
+    return "downloading";
   });
   const [menuId, setMenuId] = useState<string | null>(null);
   const allMovies = useAllMovies();
@@ -185,9 +185,9 @@ function Downloads() {
           <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10">
             {(
               [
-                ["all", "All"],
                 ["downloading", "Downloading"],
                 ["completed", "Downloaded"],
+                ["all", "All"],
               ] as const
             ).map(([id, label]) => {
               const count =
