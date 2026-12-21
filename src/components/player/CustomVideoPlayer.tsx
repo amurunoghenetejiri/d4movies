@@ -65,6 +65,11 @@ export function CustomVideoPlayer({
   const skipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipAccum = useRef(0);
   const lastTap = useRef<{ t: number; x: number } | null>(null);
+  const skipGestureUp = useRef(false);
+  const lastToggleAt = useRef(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevRate = useRef(1);
   const gesture = useRef<{
@@ -80,15 +85,50 @@ export function CustomVideoPlayer({
     mode: null, startX: 0, startY: 0, startVol: 1, startBright: 1, startTime: 0, moved: false, pointerId: null,
   });
   const resumeKey = storageKey || (src ? `d4_resume_${src.slice(-48)}` : null);
+  const ensureAudioGraph = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      if (!audioCtxRef.current) {
+        const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!Ctx) return;
+        audioCtxRef.current = new Ctx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === "suspended") void ctx.resume();
+      if (!sourceNodeRef.current) {
+        sourceNodeRef.current = ctx.createMediaElementSource(v);
+        gainRef.current = ctx.createGain();
+        gainRef.current.gain.value = 1;
+        sourceNodeRef.current.connect(gainRef.current);
+        gainRef.current.connect(ctx.destination);
+      }
+    } catch {
+      /* already wired */
+    }
+  }, []);
+
+  /** Volume 0–1.5 (150% boost via Web Audio when > 100%) */
   const applyVolume = useCallback((vol: number) => {
-    const clamped = Math.max(0, Math.min(1, vol));
+    const clamped = Math.max(0, Math.min(1.5, vol));
     setVolume(clamped);
     setMuted(clamped === 0);
     const v = videoRef.current;
     if (!v) return;
-    v.volume = clamped;
     v.muted = clamped === 0;
-  }, []);
+    if (clamped <= 1) {
+      v.volume = clamped;
+      if (gainRef.current) gainRef.current.gain.value = 1;
+    } else {
+      v.volume = 1;
+      ensureAudioGraph();
+      if (gainRef.current) gainRef.current.gain.value = clamped;
+      else {
+        // fallback if WebAudio blocked
+        v.volume = 1;
+      }
+    }
+  }, [ensureAudioGraph]);
   const bumpUI = useCallback(() => {
     if (locked) return;
     setShowUI(true);
@@ -108,9 +148,14 @@ export function CustomVideoPlayer({
   const togglePlay = (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
     e?.preventDefault();
+    const now = Date.now();
+    // Debounce rapid double-fire (pointer + click)
+    if (now - lastToggleAt.current < 280) return;
+    lastToggleAt.current = now;
     const v = videoRef.current;
     if (!v) return;
-    applyVolume(volume === 0 ? 1 : volume);
+    ensureAudioGraph();
+    if (v.muted || volume === 0) applyVolume(volume === 0 ? 1 : volume);
     if (v.paused) {
       void v.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
     } else {
@@ -347,11 +392,15 @@ export function CustomVideoPlayer({
     const relX = e.clientX - rect.left;
     if (lastTap.current && now - lastTap.current.t < 420 && Math.abs(lastTap.current.x - e.clientX) < 100) {
       const third = rect.width / 3;
+      if (longPress.current) { clearTimeout(longPress.current); longPress.current = null; }
       if (relX < third) seekBy(-10);
       else if (relX > third * 2) seekBy(10);
       else togglePlay();
       lastTap.current = null;
+      skipGestureUp.current = true; // don't toggle UI on the matching pointerup
+      gesture.current = { mode: null, startX: 0, startY: 0, startVol: volume, startBright: brightness, startTime: 0, moved: true, pointerId: null };
       e.preventDefault();
+      e.stopPropagation();
       return;
     }
     lastTap.current = { t: now, x: e.clientX };
@@ -423,6 +472,13 @@ export function CustomVideoPlayer({
     if (gesture.current.mode === "seek" && videoRef.current) {
       videoRef.current.currentTime = cur;
     }
+    if (skipGestureUp.current) {
+      skipGestureUp.current = false;
+      gesture.current = { mode: null, startX: 0, startY: 0, startVol: volume, startBright: brightness, startTime: 0, moved: false, pointerId: null };
+      setScrubbing(false);
+      setTimeout(() => { setShowVol(false); setShowBright(false); }, 500);
+      return;
+    }
     if (!gesture.current.moved && !gesture.current.mode && !locked) {
       setShowUI((s) => {
         if (!s) bumpUI();
@@ -436,7 +492,8 @@ export function CustomVideoPlayer({
   const progress = dur ? (cur / dur) * 100 : 0;
   const bufPct = dur ? Math.min(100, (buffered / dur) * 100) : 0;
   const objectFit = fit === "cover" ? "object-cover" : fit === "fill" ? "object-fill" : "object-contain";
-  const volPct = Math.round(volume * 100);
+  const volPct = Math.round(Math.min(100, (volume / 1.5) * 100));
+  const volLabel = `${volLabel}`;
   const onBarPointer = (clientX: number, target: HTMLElement) => {
     const rect = target.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));

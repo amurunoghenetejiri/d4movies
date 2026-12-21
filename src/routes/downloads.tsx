@@ -14,10 +14,19 @@ import {
   pauseGuestDownload,
   resumeGuestDownload,
   getGuestBlobUrl,
-  formatBytes,
-  formatSpeed,
   type GuestDownload,
 } from "@/lib/guest-downloads";
+
+function formatBytes(n: number) {
+  if (!n) return "0 B";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+function formatSpeed(bps: number) {
+  return `${formatBytes(bps)}/s`;
+}
 import { useAllMovies } from "@/lib/movies";
 import { toast } from "sonner";
 
@@ -108,7 +117,7 @@ function Downloads() {
 
   const filtered = useMemo(() => {
     if (tab === "downloading") {
-      return items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused");
+      return items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused" || i.status === "error");
     }
     if (tab === "completed") return items.filter((i) => i.status === "ready");
     return items;
@@ -142,42 +151,46 @@ function Downloads() {
   return (
     <AppShell>
       <div className="mx-auto w-full max-w-6xl px-3 sm:px-4 pb-28 pt-16">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-5">
-          <div
-            className="size-12 rounded-full grid place-items-center"
-            style={{ background: "linear-gradient(135deg, rgba(0,230,118,0.2), rgba(255,213,79,0.15))" }}
-          >
-            <Download className="size-6 text-primary" />
+        {/* Compact header + segment tabs */}
+        <div className="mb-4">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight">Downloads</h1>
+            <span className="text-[11px] text-muted-foreground">
+              {items.filter((i) => i.status === "ready").length} saved ·{" "}
+              {items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused").length} active
+            </span>
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-white">Downloads</h1>
-            <p className="text-sm text-muted-foreground">Manage your downloaded movies</p>
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10">
+            {(
+              [
+                ["all", "All"],
+                ["downloading", "Downloading"],
+                ["completed", "Downloaded"],
+              ] as const
+            ).map(([id, label]) => {
+              const count =
+                id === "all"
+                  ? items.length
+                  : id === "downloading"
+                    ? items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused" || i.status === "error").length
+                    : items.filter((i) => i.status === "ready").length;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`rounded-lg py-2 text-xs sm:text-sm font-semibold transition ${
+                    tab === id
+                      ? "bg-primary text-primary-foreground shadow"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {label}
+                  <span className={`ml-1 tabular-nums ${tab === id ? "opacity-90" : "opacity-50"}`}>{count}</span>
+                </button>
+              );
+            })}
           </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex gap-2 mb-5 overflow-x-auto no-scrollbar">
-          {(
-            [
-              ["all", "All Downloads"],
-              ["downloading", "Downloading"],
-              ["completed", "Completed"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${
-                tab === id
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-white/5 text-muted-foreground border border-white/10"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
         </div>
 
         {/* List */}
@@ -295,12 +308,16 @@ function DownloadCard({
           type="button"
           className="absolute inset-0 grid place-items-center bg-black/35"
           onClick={() => {
-            if (item.movieId) {
-              const q = new URLSearchParams({ url: item.sourceUrl });
-              window.location.href = `/watch/${item.movieId}?${q.toString()}`;
-            } else {
-              window.location.href = `/watch/play?url=${encodeURIComponent(item.sourceUrl)}&title=${encodeURIComponent(item.title)}`;
-            }
+            const ready = listGuestDownloads().filter((d) => d.status === "ready");
+            const playlist = ready.map((d) => d.id).join(",");
+            const params = new URLSearchParams();
+            const blob = getGuestBlobUrl(item.id);
+            if (blob) params.set("blob", item.id);
+            else params.set("url", item.sourceUrl);
+            params.set("title", item.title);
+            if (playlist) params.set("playlist", playlist);
+            if (item.movieId) window.location.href = `/watch/${item.movieId}?${params.toString()}`;
+            else window.location.href = `/watch/play?${params.toString()}`;
           }}
         >
           <span className="size-9 rounded-full bg-black/55 border border-white/30 grid place-items-center text-white">

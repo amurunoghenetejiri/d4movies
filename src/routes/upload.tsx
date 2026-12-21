@@ -61,6 +61,9 @@ function UploadPage() {
   const [directUrl, setDirectUrl] = useState("");
   const [season, setSeason] = useState(1);
   const [episode, setEpisode] = useState(1);
+  type PendingSource = { url: string; quality: string; season: number; episode: number; label: string };
+  const [pendingSources, setPendingSources] = useState<PendingSource[]>([]);
+
   const [externalRef, setExternalRef] = useState<{ id: number; media_type: "movie" | "tv" } | null>(null);
   const isSeries =
     category === "TV Series" ||
@@ -168,6 +171,28 @@ function UploadPage() {
     setSlot(key, { jobId: undefined });
   };
 
+  const addEpisodeLink = () => {
+    const url = directUrl.trim();
+    if (!url) return toast.error("Paste a direct movie / episode link first");
+    if (!/^https?:\/\//i.test(url)) return toast.error("Link must start with http:// or https://");
+    const label = isSeries
+      ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")} · ${sourceQuality}`
+      : sourceQuality;
+    // prevent exact duplicate URL
+    if (pendingSources.some((p) => p.url === url)) return toast.message("This link is already in the list");
+    setPendingSources((prev) => [
+      ...prev,
+      { url, quality: sourceQuality, season: isSeries ? season : 1, episode: isSeries ? episode : 1, label },
+    ]);
+    setDirectUrl("");
+    if (isSeries) setEpisode((e) => e + 1);
+    toast.success(isSeries ? `Episode added — paste the next link or publish` : "Link added — add more or publish");
+  };
+
+  const removePending = (idx: number) => {
+    setPendingSources((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const submit = async () => {
     if (!title.trim()) return toast.error("Title is required");
 
@@ -189,13 +214,28 @@ function UploadPage() {
     const posterUrl = finished.poster.url ?? posterOverride ?? PLACEHOLDER_POSTER;
     const backdropUrl = finished.backdrop.url ?? backdropOverride ?? PLACEHOLDER_BACKDROP;
     const trailerUrl = finished.trailer.url ?? trailerYt ?? null;
-    const movieUrl = finished.movie.url ?? (directUrl.trim() || null);
+    // Collect all episode/movie links (queued + current field)
+    const linkList: { url: string; quality: string; season: number; episode: number; label: string }[] = [
+      ...pendingSources,
+    ];
+    if (directUrl.trim()) {
+      if (!/^https?:\/\//i.test(directUrl.trim())) {
+        return toast.error("Direct link must start with http:// or https://");
+      }
+      linkList.push({
+        url: directUrl.trim(),
+        quality: sourceQuality,
+        season: isSeries ? season : 1,
+        episode: isSeries ? episode : 1,
+        label: isSeries
+          ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")} · ${sourceQuality}`
+          : sourceQuality,
+      });
+    }
+    const movieUrl = finished.movie.url ?? linkList[0]?.url ?? null;
 
     if (!movieUrl && !trailerUrl) {
       return toast.error("Add a direct movie link (MKV/MP4), upload a file, or select a title with a trailer.");
-    }
-    if (directUrl.trim() && !/^https?:\/\//i.test(directUrl.trim())) {
-      return toast.error("Direct link must start with http:// or https://");
     }
 
     if (!movieUrl) {
@@ -283,23 +323,33 @@ function UploadPage() {
         movieSlug = inserted.slug;
       }
 
-      const srcUrl = (directUrl.trim() || finished.movie.url || movieUrl || "").trim();
-      const label =
-        isSeries
-          ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")} · ${sourceQuality}`
-          : sourceQuality;
-
-      const srcRes = await insertMovieSource({
-        movieId,
-        quality: sourceQuality,
-        url: srcUrl,
-        userId: user?.id ?? null,
-        label,
-        season: isSeries ? season : null,
-        episode: isSeries ? episode : null,
-      });
-      if (!srcRes.ok) {
-        toast.error(srcRes.error);
+      // Publish every queued episode/quality link
+      const sourcesToInsert =
+        linkList.length > 0
+          ? linkList
+          : [
+              {
+                url: (finished.movie.url || movieUrl || "").trim(),
+                quality: sourceQuality,
+                season: isSeries ? season : 1,
+                episode: isSeries ? episode : 1,
+                label: isSeries
+                  ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")} · ${sourceQuality}`
+                  : sourceQuality,
+              },
+            ];
+      for (const src of sourcesToInsert) {
+        if (!src.url) continue;
+        const srcRes = await insertMovieSource({
+          movieId,
+          quality: src.quality || sourceQuality,
+          url: src.url,
+          userId: user?.id ?? null,
+          label: src.label,
+          season: isSeries ? src.season : null,
+          episode: isSeries ? src.episode : null,
+        });
+        if (!srcRes.ok) toast.error(srcRes.error);
       }
 
       const doneIds = (Object.keys(slots) as SlotKey[])
@@ -309,6 +359,7 @@ function UploadPage() {
       if (doneIds.length && user?.id) await uploadManager.attachToMovie(doneIds, movieId, user.id);
 
       await queryClient.invalidateQueries({ queryKey: ["movies"] });
+      setPendingSources([]);
       toast.success("Published with TMDB artwork — Stream, Trailer and Download are live.");
       nav({ to: "/movie/$id", params: { id: movieSlug } });
     } finally {
@@ -519,6 +570,30 @@ function UploadPage() {
               onChange={(e) => setDirectUrl(e.target.value)}
               placeholder="https://loadedfiles.net/…/Movie.S01E01.540p.mkv"
             />
+            <div className="flex flex-wrap gap-2 mt-2">
+              <Button type="button" size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={addEpisodeLink}>
+                {isSeries ? "Add episode link" : "Add another link"}
+              </Button>
+              <span className="text-[11px] text-muted-foreground self-center">
+                No login needed for links · add all episodes then Publish
+              </span>
+            </div>
+            {pendingSources.length > 0 && (
+              <div className="mt-2 space-y-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                <div className="text-[11px] font-semibold text-muted-foreground px-1">
+                  Queued links ({pendingSources.length})
+                </div>
+                {pendingSources.map((ps, i) => (
+                  <div key={`${ps.url}-${i}`} className="flex items-center gap-2 rounded-lg bg-black/30 px-2 py-1.5 text-xs">
+                    <span className="shrink-0 font-semibold text-primary">{ps.label}</span>
+                    <span className="truncate text-muted-foreground flex-1">{ps.url}</span>
+                    <button type="button" className="text-destructive shrink-0" onClick={() => removePending(i)} aria-label="Remove">
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             {isSeries && (
               <div className="grid grid-cols-2 gap-2">
                 <div>
