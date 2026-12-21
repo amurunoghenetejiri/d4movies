@@ -134,14 +134,33 @@ export function enqueueGuestDownload(input: {
   fileName?: string;
   movieId?: string;
 }): string {
-  const existing = read().find(
+  const quality = (input.quality || "HD").toLowerCase();
+  const titleKey = (input.title || "").trim().toLowerCase();
+  const movieKey = input.movieId || "";
+
+  // One entry per title+quality (or movieId+quality) — never stack duplicates
+  const sameTitle = (d: GuestDownload) => {
+    const q = (d.quality || "HD").toLowerCase();
+    if (q !== quality) return false;
+    if (movieKey && d.movieId && d.movieId === movieKey) return true;
+    if (titleKey && d.title.trim().toLowerCase() === titleKey) return true;
+    if (d.sourceUrl === input.sourceUrl) return true;
+    return false;
+  };
+
+  const existingReady = read().find((d) => d.status === "ready" && sameTitle(d));
+  if (existingReady) {
+    return existingReady.id; // already downloaded — do not enqueue again
+  }
+
+  const existingActive = read().find(
     (d) =>
-      d.sourceUrl === input.sourceUrl &&
+      sameTitle(d) &&
       (d.status === "downloading" || d.status === "queued" || d.status === "paused" || d.status === "error"),
   );
-  if (existing) {
-    if (existing.status === "paused" || existing.status === "error") resumeGuestDownload(existing.id);
-    return existing.id;
+  if (existingActive) {
+    if (existingActive.status === "paused" || existingActive.status === "error") resumeGuestDownload(existingActive.id);
+    return existingActive.id;
   }
 
   const fileName = input.fileName || safeName(input.title, input.sourceUrl);
@@ -362,5 +381,25 @@ if (typeof window !== "undefined") {
       .forEach((d) => {
         // leave for manual retry — don't auto-spam
       });
+  });
+}
+
+
+/** True if this movie+quality is already saved or in progress. */
+export function findGuestDownload(opts: {
+  movieId?: string;
+  title?: string;
+  quality?: string;
+  sourceUrl?: string;
+}): GuestDownload | undefined {
+  const quality = (opts.quality || "HD").toLowerCase();
+  const titleKey = (opts.title || "").trim().toLowerCase();
+  return read().find((d) => {
+    const q = (d.quality || "HD").toLowerCase();
+    if (quality && q !== quality) return false;
+    if (opts.movieId && d.movieId && d.movieId === opts.movieId) return true;
+    if (titleKey && d.title.trim().toLowerCase() === titleKey) return true;
+    if (opts.sourceUrl && d.sourceUrl === opts.sourceUrl) return true;
+    return false;
   });
 }

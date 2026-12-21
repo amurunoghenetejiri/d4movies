@@ -493,7 +493,7 @@ export function CustomVideoPlayer({
   const bufPct = dur ? Math.min(100, (buffered / dur) * 100) : 0;
   const objectFit = fit === "cover" ? "object-cover" : fit === "fill" ? "object-fill" : "object-contain";
   const volPct = Math.round(Math.min(100, (volume / 1.5) * 100));
-  const volLabel = `${volLabel}`;
+  const volLabel = `${Math.round(volume * 100)}%`;
   const onBarPointer = (clientX: number, target: HTMLElement) => {
     const rect = target.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
@@ -613,7 +613,7 @@ export function CustomVideoPlayer({
           <div className="h-28 w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end">
             <div className="w-full rounded-full" style={{ height: `${volPct}%`, background: GRAD_V }} />
           </div>
-          <span className="text-[10px] font-semibold text-white">{volPct}%</span>
+          <span className="text-[10px] font-semibold text-white">{volLabel}</span>
         </div>
       )}
       {showBright && (

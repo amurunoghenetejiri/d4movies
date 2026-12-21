@@ -27,6 +27,22 @@ function formatBytes(n: number) {
 function formatSpeed(bps: number) {
   return `${formatBytes(bps)}/s`;
 }
+
+/** Keep one entry per title+quality — prefer ready > downloading > others */
+function dedupeDownloads(items: GuestDownload[]): GuestDownload[] {
+  const rank = (s: GuestDownload["status"]) =>
+    s === "ready" ? 0 : s === "downloading" ? 1 : s === "queued" ? 2 : s === "paused" ? 3 : 4;
+  const map = new Map<string, GuestDownload>();
+  for (const d of items) {
+    const key = `${(d.movieId || d.title).toLowerCase()}|${(d.quality || "HD").toLowerCase()}`;
+    const prev = map.get(key);
+    if (!prev || rank(d.status) < rank(prev.status)) map.set(key, d);
+  }
+  return [...map.values()].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}
+
 import { useAllMovies } from "@/lib/movies";
 import { toast } from "sonner";
 
@@ -85,12 +101,18 @@ type Tab = "all" | "downloading" | "completed";
 function Downloads() {
   const search = Route.useSearch();
   const [items, setItems] = useState<GuestDownload[]>([]);
-  const [tab, setTab] = useState<Tab>("all");
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t === "downloading" || t === "completed" || t === "all") return t;
+    } catch { /* ignore */ }
+    return "all";
+  });
   const [menuId, setMenuId] = useState<string | null>(null);
   const allMovies = useAllMovies();
 
   useEffect(() => {
-    const refresh = () => setItems(listGuestDownloads());
+    const refresh = () => setItems(dedupeDownloads(listGuestDownloads()));
     refresh();
     return subscribeGuestDownloads(refresh);
   }, []);

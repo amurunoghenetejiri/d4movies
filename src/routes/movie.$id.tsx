@@ -14,6 +14,7 @@ import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
 import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
+import { findGuestDownload, subscribeGuestDownloads } from "@/lib/guest-downloads";
 import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
@@ -203,10 +204,25 @@ function MovieWatchLayout({
     setSeason("all");
   }, [m.id, m.movieUrl, sources]);
   const playUrl = activeUrl || sources[0]?.url || m.movieUrl || "";
-  const seasons = Array.from(
+  const seasonsFromSources = Array.from(
     new Set(sources.map((s) => s.season).filter((s): s is number => s != null && s > 0)),
   ).sort((a, b) => a - b);
-  const isSeries = seasons.length > 0 || /series|drama|anime/i.test(m.category);
+  const isSeries =
+    seasonsFromSources.length > 0 ||
+    /series|drama|anime|tv/i.test(m.category) ||
+    /series|drama|anime|tv/i.test(m.genres.join(" "));
+  // Total seasons from TMDB (show full series range even if only one is uploaded)
+  const tmdbTvMeta = useTmdbDetail(
+    isSeries && m.tmdbId ? m.tmdbId : undefined,
+    "tv",
+  );
+  const tmdbSeasonCount = Number(
+    (tmdbTvMeta.data as { number_of_seasons?: number } | undefined)?.number_of_seasons || 0,
+  );
+  const seasons =
+    tmdbSeasonCount > 0
+      ? Array.from({ length: tmdbSeasonCount }, (_, i) => i + 1)
+      : seasonsFromSources;
   const episodes =
     season === "all" ? sources : sources.filter((s) => s.season === season);
 
@@ -232,10 +248,30 @@ function MovieWatchLayout({
     }
   };
 
+  const activeSource = sources.find((s) => s.url === playUrl);
+  const dlQuality = activeSource?.quality || m.quality || "HD";
+  const existingDl = findGuestDownload({
+    movieId: m.id,
+    title: m.title,
+    quality: dlQuality,
+    sourceUrl: playUrl || m.movieUrl,
+  });
+  void dlTick; // re-render when guest downloads change
+
   const download = () => {
     const url = playUrl || m.movieUrl;
     if (!url) {
       toast.error("No download link yet");
+      return;
+    }
+    if (existingDl?.status === "ready") {
+      toast.message("Already downloaded — open Downloads to play or save.");
+      window.location.assign("/downloads?tab=completed");
+      return;
+    }
+    if (existingDl && (existingDl.status === "downloading" || existingDl.status === "queued" || existingDl.status === "paused")) {
+      toast.message("Already in your download queue");
+      window.location.assign("/downloads?tab=downloading");
       return;
     }
     const payload = {
@@ -244,7 +280,7 @@ function MovieWatchLayout({
       url,
       poster: m.poster || m.backdrop || "",
       year: String(m.year || ""),
-      quality: m.quality || "HD",
+      quality: dlQuality,
       movieId: m.id || "",
     };
     try {
@@ -253,7 +289,6 @@ function MovieWatchLayout({
       /* ignore */
     }
     const params = new URLSearchParams(payload);
-    // Full navigation so download page always boots cleanly
     window.location.assign(`/downloads?${params.toString()}`);
   };
 
@@ -270,9 +305,17 @@ function MovieWatchLayout({
           (() => {
             const ep = sources.find((s) => s.url === playUrl);
             if (!ep) return undefined;
-            if (ep.season != null && ep.episode != null)
-              return `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}${ep.label ? ` · ${ep.label}` : ""}`;
-            return ep.label || ep.quality || undefined;
+            const code =
+              ep.season != null && ep.episode != null
+                ? `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}`
+                : "";
+            // Avoid "S01E01 · S01E01 · HD" when label already has the code
+            const extra = (ep.label || ep.quality || "").trim();
+            if (code && extra) {
+              const cleaned = extra.replace(/S\d{1,2}\s*E\d{1,2}/gi, "").replace(/^[·\-\s]+|[·\-\s]+$/g, "").trim();
+              return cleaned ? `${code} · ${cleaned}` : code;
+            }
+            return code || extra || undefined;
           })()
         }
         storageKey={m.id ? `d4_resume_${m.id}_${playUrl?.slice(-24) || ""}` : undefined}
@@ -359,8 +402,19 @@ function MovieWatchLayout({
           <Button size="sm" variant="ghost" className="rounded-full h-8 text-xs" onClick={share}>
             <Share2 className="size-3.5" /> Share
           </Button>
-          <Button size="sm" className="rounded-full h-8 text-xs glow-emerald" onClick={download}>
-            <Download className="size-3.5" /> Download
+          <Button
+            size="sm"
+            className={`rounded-full h-8 text-xs ${existingDl?.status === "ready" ? "bg-white/10 text-primary border border-primary/40" : "glow-emerald"}`}
+            onClick={download}
+          >
+            <Download className="size-3.5" />
+            {existingDl?.status === "ready"
+              ? "Downloaded"
+              : existingDl?.status === "downloading" || existingDl?.status === "queued"
+                ? "Downloading…"
+                : existingDl?.status === "paused" || existingDl?.status === "error"
+                  ? "Resume download"
+                  : "Download"}
           </Button>
         </div>
 
