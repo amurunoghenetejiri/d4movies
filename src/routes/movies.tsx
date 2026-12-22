@@ -115,8 +115,8 @@ function MoviesPage() {
             <span className="text-xs text-muted-foreground">{filteredUploaded.length}</span>
           </div>
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
-            {filteredUploaded.map((m) => (
-              <div key={m.id} className="flex justify-center"><MovieCard m={m} size="sm" /></div>
+            {filteredUploaded.filter((m) => m?.id).map((m) => (
+              <div key={m.id} className="flex justify-center"><MovieCard movie={m} size="sm" /></div>
             ))}
           </div>
         </section>
@@ -168,7 +168,7 @@ function MoviesPage() {
             <p className="text-center text-muted-foreground py-8">No matches. Try a different search.</p>
           )}
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 md:gap-4">
-            {tmdbItems.map((it) => (
+            {tmdbItems.filter((it) => it?.id != null).map((it) => (
               <div key={it.id} className="flex justify-center"><TmdbCard item={it as any} /></div>
             ))}
           </div>

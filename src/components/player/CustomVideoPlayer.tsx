@@ -631,42 +631,42 @@ export function CustomVideoPlayer({
                   <Play className="size-7 fill-current ml-0.5" />
                 </button>
               )}
-              <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5 pt-2 pointer-events-auto">
-                <div className="flex items-center gap-2 text-white">
+              <div className="absolute inset-x-0 bottom-0 px-2.5 pb-2 pt-1.5 pointer-events-auto">
+                <div className="flex items-center gap-1 text-white">
                   {(hasPrevEpisode || hasNextEpisode) && (
                     <button
                       type="button"
                       disabled={!hasPrevEpisode}
                       onClick={(e) => { e.stopPropagation(); onPrevEpisode?.(); }}
-                      className="shrink-0 p-1.5 -m-1 disabled:opacity-30"
+                      className="shrink-0 p-0.5 disabled:opacity-30"
                       aria-label="Previous episode"
                     >
-                      <SkipBack className="size-5 fill-current" />
+                      <SkipBack className="size-3.5 fill-current" />
                     </button>
                   )}
-                  <button type="button" onClick={togglePlay} className="shrink-0 p-1.5 -m-1" aria-label="Play/Pause">
-                    {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
+                  <button type="button" onClick={togglePlay} className="shrink-0 p-1 -m-0.5" aria-label="Play/Pause">
+                    {playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
                   </button>
                   {(hasPrevEpisode || hasNextEpisode) && (
                     <button
                       type="button"
                       disabled={!hasNextEpisode}
                       onClick={(e) => { e.stopPropagation(); onNextEpisode?.(); }}
-                      className="shrink-0 p-1.5 -m-1 disabled:opacity-30"
+                      className="shrink-0 p-0.5 disabled:opacity-30"
                       aria-label="Next episode"
                     >
-                      <SkipForward className="size-5 fill-current" />
+                      <SkipForward className="size-3.5 fill-current" />
                     </button>
                   )}
                   <SeekBar />
-                  <span className="shrink-0 text-[11px] tabular-nums text-white/90">
+                  <span className="shrink-0 text-[10px] tabular-nums text-white/90">
                     {fmtClock(cur)}/{fmtClock(dur)}
                   </span>
-                  <button type="button" onClick={togglePip} className="shrink-0 p-1.5 -m-1" aria-label="Picture in picture">
-                    <PictureInPicture2 className="size-5" />
+                  <button type="button" onClick={togglePip} className="shrink-0 p-0.5" aria-label="Picture in picture">
+                    <PictureInPicture2 className="size-4" />
                   </button>
-                  <button type="button" onClick={toggleFs} className="shrink-0 p-1.5 -m-1" aria-label="Fullscreen">
-                    <Maximize className="size-5" />
+                  <button type="button" onClick={toggleFs} className="shrink-0 p-0.5" aria-label="Fullscreen">
+                    <Maximize className="size-4" />
                   </button>
                 </div>
               </div>
@@ -702,8 +702,8 @@ export function CustomVideoPlayer({
               )}
               <div className="absolute inset-x-0 bottom-0 px-4 pb-5 pointer-events-auto">
                 <SeekBar tall />
-                <div className="flex items-center justify-between gap-3 text-white">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between gap-2 text-white">
+                  <div className="flex items-center gap-1.5">
                     {(hasPrevEpisode || hasNextEpisode) && (
                       <button
                         type="button"
@@ -712,7 +712,7 @@ export function CustomVideoPlayer({
                         className="p-1 disabled:opacity-30"
                         aria-label="Previous episode"
                       >
-                        <SkipBack className="size-5 fill-current" />
+                        <SkipBack className="size-3.5 fill-current" />
                       </button>
                     )}
                     <button type="button" onClick={togglePlay} className="p-1" aria-label="Play/Pause">
@@ -726,7 +726,7 @@ export function CustomVideoPlayer({
                         className="p-1 disabled:opacity-30"
                         aria-label="Next episode"
                       >
-                        <SkipForward className="size-5 fill-current" />
+                        <SkipForward className="size-3.5 fill-current" />
                       </button>
                     )}
                     <button type="button" onClick={() => applyVolume(muted || volume === 0 ? 1 : 0)} className="p-1" aria-label="Mute">

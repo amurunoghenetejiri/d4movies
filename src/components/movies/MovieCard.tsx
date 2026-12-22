@@ -4,13 +4,17 @@ import { Play, Star } from "lucide-react";
 import type { Movie } from "@/lib/movies";
 
 type Props = {
-  movie: Movie;
+  movie?: Movie;
+  /** alias used across the app */
+  m?: Movie;
   /** MovieBox-style: poster + title + year only */
   compact?: boolean;
   size?: "sm" | "md";
 };
 
-export function MovieCard({ movie: m, compact = true, size = "sm" }: Props) {
+export function MovieCard({ movie, m: mProp, compact = true, size = "sm" }: Props) {
+  const m = movie ?? mProp;
+  if (!m?.id) return null;
   const [hover, setHover] = useState(false);
   const w =
     size === "sm"
