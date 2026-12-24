@@ -1,213 +1,228 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { useNotifications, useMarkNotificationRead } from "@/lib/user-data";
-import { Bell, Info, LifeBuoy, Mail, ShieldCheck, FileText, ChevronRight } from "lucide-react";
+import {
+  Bell, User, Shield, FileText, LifeBuoy, Mail, ChevronRight,
+  PlayCircle, Subtitles, MonitorPlay, LogOut, Save, Loader2,
+} from "lucide-react";
 
 export const Route = createFileRoute("/settings")({
-  head: () => ({ meta: [{ title: "Settings — D4TECH Movies" }] }),
+  head: () => ({ meta: [{ title: "Settings — D4MOVIES" }] }),
   component: SettingsPage,
 });
 
 function SettingsPage() {
-  const { user, profile, loading, refreshProfile } = useAuth();
+  const { user, profile, loading, refreshProfile, signOut } = useAuth();
   const nav = useNavigate();
-  const [prefs, setPrefs] = useState({
-    darkMode: true, autoPlay: true, notifications: true, subtitles: true, hd: true, privacy: false, twoFA: false,
-  });
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
-  const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const notifQ = useNotifications();
-  const markRead = useMarkNotificationRead();
+  const [prefs, setPrefs] = useState({
+    autoPlay: true,
+    notifications: true,
+    subtitles: true,
+    hd: true,
+  });
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const saved = localStorage.getItem("d4tech-prefs");
-    if (saved) try { setPrefs(JSON.parse(saved)); } catch { /* ignore */ }
-  }, []);
   useEffect(() => {
     if (profile) {
       setFullName(profile.full_name ?? "");
       setUsername(profile.username ?? "");
-      setPhone(profile.phone ?? "");
     }
   }, [profile]);
 
-  const savePref = (k: keyof typeof prefs) => (v: boolean) => {
-    setPrefs((s) => {
-      const next = { ...s, [k]: v };
-      localStorage.setItem("d4tech-prefs", JSON.stringify(next));
-      return next;
-    });
-    toast("Updated");
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("d4_prefs");
+      if (raw) setPrefs((p) => ({ ...p, ...JSON.parse(raw) }));
+    } catch { /* ignore */ }
+  }, []);
+
+  const savePrefs = (next: typeof prefs) => {
+    setPrefs(next);
+    try {
+      localStorage.setItem("d4_prefs", JSON.stringify(next));
+    } catch { /* ignore */ }
+    toast.success("Preference saved");
   };
 
   const saveProfile = async () => {
-    if (!user) return;
+    if (!user) {
+      toast.error("Sign in to update profile");
+      nav({ to: "/login" });
+      return;
+    }
     setSaving(true);
-    const { error } = await supabase
-      .from("profiles")
-      .update({ full_name: fullName, username, phone })
-      .eq("id", user.id);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
-    await refreshProfile();
-    toast.success("Profile saved");
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({
+          full_name: fullName.trim() || null,
+          username: username.trim() || null,
+        } as any)
+        .eq("id", user.id);
+      if (error) throw error;
+      await refreshProfile();
+      toast.success("Profile updated");
+    } catch (e: any) {
+      toast.error(e?.message || "Could not save profile");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const uploadAvatar = async (file: File) => {
-    if (!user) return;
-    const ext = (file.name.split(".").pop() ?? "png").toLowerCase();
-    const path = `${user.id}/avatar-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("profile-images").upload(path, file, { upsert: true, contentType: file.type });
-    if (error) { toast.error(error.message); return; }
-    const { data: signed, error: signErr } = await supabase.storage
-      .from("profile-images")
-      .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-    if (signErr || !signed?.signedUrl) { toast.error(signErr?.message ?? "Failed to publish avatar"); return; }
-    await supabase.from("profiles").update({ avatar_url: signed.signedUrl }).eq("id", user.id);
-    await supabase.from("media_files").insert({
-      user_id: user.id, bucket: "profile-images", path, url: signed.signedUrl,
-      file_name: file.name, file_size: file.size, file_type: file.type, kind: "avatar",
-    });
-    await refreshProfile();
-    toast.success("Avatar updated");
-  };
-
-  const deleteAccount = async () => {
-    if (!user) return;
-    if (!window.confirm("This will sign you out and delete your local session. Proceed?")) return;
-    await supabase.auth.signOut();
-    toast("Signed out. Contact support to fully delete your account.");
-    nav({ to: "/" });
-  };
-
-  if (!loading && !user) {
+  if (loading) {
     return (
       <AppShell>
-        <PageHeader kicker="Account" title="Settings" subtitle="Sign in to manage your account." />
-        <div className="text-center py-8">
-          <Button asChild className="rounded-full glow-emerald"><Link to="/login">Sign in</Link></Button>
-        </div>
+        <div className="pt-32 text-center text-muted-foreground text-sm">Loading settings…</div>
       </AppShell>
     );
   }
 
-  const notifs = notifQ.data ?? [];
-  const unread = notifs.filter((n: any) => !n.read).length;
-
   return (
     <AppShell>
-      <PageHeader kicker="Account" title="Settings" subtitle="Fine-tune your D4TECH experience." />
-      <div className="mx-auto max-w-3xl px-4 md:px-6 space-y-4 pb-24">
-        <Section title="Profile">
-          <div className="px-5 py-4 space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="size-16 rounded-full bg-gradient-to-br from-primary to-gold grid place-items-center overflow-hidden">
-                {profile?.avatar_url
-                  ? <img src={profile.avatar_url} alt="" className="size-full object-cover" />
-                  : <span className="text-2xl font-bold text-primary-foreground">{(fullName || user?.email || "D4")[0]?.toUpperCase()}</span>}
+      <div className="mx-auto max-w-2xl px-4 md:px-6 pt-6 pb-20">
+        <div className="mb-6">
+          <p className="text-[11px] uppercase tracking-widest text-primary font-semibold">Account</p>
+          <h1 className="text-2xl md:text-3xl font-bold mt-1">
+            <span className="text-gradient-emerald">Settings</span>
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">Profile, playback, and privacy.</p>
+        </div>
+
+        {/* Profile card */}
+        <section className="glass rounded-2xl p-5 mb-4 border border-white/5">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="size-12 rounded-full bg-primary/20 grid place-items-center text-primary">
+              <User className="size-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-semibold truncate">{profile?.full_name || user?.email || "Guest"}</p>
+              <p className="text-xs text-muted-foreground truncate">{user?.email || "Not signed in"}</p>
+            </div>
+          </div>
+
+          {user ? (
+            <div className="space-y-3">
+              <div>
+                <Label htmlFor="fn" className="text-xs">Full name</Label>
+                <Input id="fn" value={fullName} onChange={(e) => setFullName(e.target.value)} className="mt-1 rounded-xl" />
               </div>
               <div>
-                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAvatar(e.target.files[0])} />
-                <Button variant="outline" className="rounded-full" onClick={() => fileRef.current?.click()}>Change avatar</Button>
+                <Label htmlFor="un" className="text-xs">Username</Label>
+                <Input id="un" value={username} onChange={(e) => setUsername(e.target.value)} className="mt-1 rounded-xl" />
               </div>
+              <Button onClick={saveProfile} disabled={saving} className="w-full rounded-full glow-emerald">
+                {saving ? <Loader2 className="size-4 animate-spin mr-2" /> : <Save className="size-4 mr-2" />}
+                Save profile
+              </Button>
             </div>
-            <div><Label>Full name</Label><Input className="mt-1" value={fullName} onChange={(e) => setFullName(e.target.value)} /></div>
-            <div><Label>Username</Label><Input className="mt-1" value={username} onChange={(e) => setUsername(e.target.value)} /></div>
-            <div><Label>Phone</Label><Input className="mt-1" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional" /></div>
-            <Button className="rounded-full" onClick={saveProfile} disabled={saving}>{saving ? "Saving..." : "Save profile"}</Button>
-          </div>
-        </Section>
+          ) : (
+            <div className="flex gap-2">
+              <Button asChild className="flex-1 rounded-full">
+                <Link to="/login">Sign in</Link>
+              </Button>
+              <Button asChild variant="outline" className="flex-1 rounded-full">
+                <Link to="/register">Create account</Link>
+              </Button>
+            </div>
+          )}
+        </section>
 
-        <Section title="Playback">
-          <Row label="Auto Play next episode" v={prefs.autoPlay} on={savePref("autoPlay")} />
-          <Row label="Prefer HD/4K quality" v={prefs.hd} on={savePref("hd")} />
-          <Row label="Subtitles on by default" v={prefs.subtitles} on={savePref("subtitles")} />
-        </Section>
+        {/* Playback */}
+        <section className="glass rounded-2xl p-5 mb-4 border border-white/5 space-y-4">
+          <h2 className="text-sm font-bold flex items-center gap-2">
+            <MonitorPlay className="size-4 text-primary" /> Playback
+          </h2>
+          <PrefRow
+            icon={<PlayCircle className="size-4" />}
+            label="Auto-play next"
+            checked={prefs.autoPlay}
+            onChange={(v) => savePrefs({ ...prefs, autoPlay: v })}
+          />
+          <PrefRow
+            icon={<Subtitles className="size-4" />}
+            label="Subtitles by default"
+            checked={prefs.subtitles}
+            onChange={(v) => savePrefs({ ...prefs, subtitles: v })}
+          />
+          <PrefRow
+            icon={<MonitorPlay className="size-4" />}
+            label="Prefer HD when available"
+            checked={prefs.hd}
+            onChange={(v) => savePrefs({ ...prefs, hd: v })}
+          />
+          <PrefRow
+            icon={<Bell className="size-4" />}
+            label="Notifications"
+            checked={prefs.notifications}
+            onChange={(v) => savePrefs({ ...prefs, notifications: v })}
+          />
+        </section>
 
-        <Section title="Appearance">
-          <Row label="Dark mode" v={prefs.darkMode} on={savePref("darkMode")} />
-        </Section>
+        {/* Links */}
+        <section className="glass rounded-2xl overflow-hidden mb-4 border border-white/5 divide-y divide-white/5">
+          {[
+            { to: "/privacy", label: "Privacy policy", icon: Shield },
+            { to: "/dmca", label: "DMCA / Copyright", icon: FileText },
+            { to: "/faq", label: "Help & FAQ", icon: LifeBuoy },
+            { to: "/contact", label: "Contact support", icon: Mail },
+          ].map((item) => (
+            <Link
+              key={item.to}
+              to={item.to as any}
+              className="flex items-center gap-3 px-5 py-3.5 hover:bg-white/5 transition-colors"
+            >
+              <item.icon className="size-4 text-muted-foreground" />
+              <span className="flex-1 text-sm">{item.label}</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>
+          ))}
+        </section>
 
-        <Section title={`Notifications${unread ? ` · ${unread} new` : ""}`}>
-          <Row label="Push notifications" v={prefs.notifications} on={savePref("notifications")} />
-          <div className="px-5 py-3 space-y-2 max-h-72 overflow-y-auto">
-            {notifs.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">You're all caught up.</p>
-            )}
-            {notifs.map((n: any) => (
-              <button
-                key={n.id}
-                onClick={() => markRead.mutate(n.id)}
-                className={`w-full text-left rounded-xl p-3 hover:bg-white/5 border border-white/5 ${n.read ? "opacity-60" : ""}`}
-              >
-                <div className="flex items-center gap-2">
-                  <Bell className="size-4 text-primary shrink-0" />
-                  <div className="text-sm font-semibold flex-1 truncate">{n.title}</div>
-                  {!n.read && <span className="size-2 rounded-full bg-primary shrink-0" />}
-                </div>
-                {n.body && <div className="text-xs text-muted-foreground mt-1">{n.body}</div>}
-                <div className="text-[10px] text-muted-foreground mt-1">{new Date(n.created_at).toLocaleString()}</div>
-              </button>
-            ))}
-          </div>
-        </Section>
-
-        <Section title="Privacy & Security">
-          <Row label="Private profile" v={prefs.privacy} on={savePref("privacy")} />
-          <Row label="Two-factor authentication" v={prefs.twoFA} on={savePref("twoFA")} />
-          <div className="px-5 py-3">
-            <Button variant="destructive" className="rounded-full" onClick={deleteAccount}>Sign out & clear session</Button>
-          </div>
-        </Section>
-
-        <Section title="More">
-          <LinkRow to="/about" icon={Info} label="About D4MOVIES" />
-          <LinkRow to="/contact" icon={Mail} label="Contact us" />
-          <LinkRow to="/support" icon={LifeBuoy} label="Support" />
-          <LinkRow to="/privacy" icon={ShieldCheck} label="Privacy Policy" />
-          <LinkRow to="/terms" icon={FileText} label="Terms of Service" />
-          <LinkRow to="/dmca" icon={FileText} label="DMCA Policy" />
-        </Section>
+        {user && (
+          <Button
+            variant="outline"
+            className="w-full rounded-full border-destructive/40 text-destructive hover:bg-destructive/10"
+            onClick={async () => {
+              await signOut();
+              toast.success("Signed out");
+              nav({ to: "/" });
+            }}
+          >
+            <LogOut className="size-4 mr-2" /> Sign out
+          </Button>
+        )}
       </div>
     </AppShell>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function PrefRow({
+  icon,
+  label,
+  checked,
+  onChange,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
-    <div className="glass rounded-2xl overflow-hidden">
-      <div className="px-5 py-3 text-xs uppercase tracking-widest text-muted-foreground border-b border-border">{title}</div>
-      <div className="divide-y divide-border">{children}</div>
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5 text-sm">
+        <span className="text-muted-foreground">{icon}</span>
+        {label}
+      </div>
+      <Switch checked={checked} onCheckedChange={onChange} />
     </div>
-  );
-}
-function Row({ label, v, on }: { label: string; v: boolean; on: (v: boolean) => void }) {
-  return (
-    <div className="flex items-center justify-between px-5 py-3">
-      <Label className="text-sm">{label}</Label>
-      <Switch checked={v} onCheckedChange={on} />
-    </div>
-  );
-}
-function LinkRow({ to, icon: Icon, label }: { to: any; icon: any; label: string }) {
-  return (
-    <Link to={to} className="flex items-center gap-3 px-5 py-3 hover:bg-white/5 text-sm">
-      <Icon className="size-4 text-primary" />
-      <span className="flex-1">{label}</span>
-      <ChevronRight className="size-4 text-muted-foreground" />
-    </Link>
   );
 }

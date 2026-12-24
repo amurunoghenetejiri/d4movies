@@ -3,6 +3,10 @@ import { Play, Star } from "lucide-react";
 import { tmdbPoster, type TmdbItem } from "@/lib/tmdb";
 import { useUploadedByTmdb } from "@/lib/movies";
 
+function norm(s: string) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 /** MovieBox-sized poster card: rating badge, title + year only. */
 export function TmdbCard({ item, size = "sm", fill }: { item: TmdbItem; size?: "sm" | "md" | "lg"; fill?: boolean }) {
   const width =
@@ -14,31 +18,41 @@ export function TmdbCard({ item, size = "sm", fill }: { item: TmdbItem; size?: "
   const title = (item as { title?: string; name?: string }).title ?? (item as { name?: string }).name ?? "Untitled";
   const date = item.release_date ?? item.first_air_date ?? "";
   const year = date ? new Date(date).getFullYear() : "";
+  const mediaType = (item.media_type === "tv" ? "tv" : "movie") as "tv" | "movie";
 
   const uploaded = useUploadedByTmdb();
   const local = item.id != null ? uploaded.get(item.id) : undefined;
-  const linkProps = local
-    ? ({ to: "/movie/$id", params: { id: local.id } } as const)
-    : ({ to: "/tmdb/$id", params: { id: String(item.id) } } as const);
+  // Only deep-link to local movie when titles agree (avoids wrong-title opens)
+  const localOk =
+    local &&
+    (norm(local.title).includes(norm(title).slice(0, 12)) ||
+      norm(title).includes(norm(local.title).slice(0, 12)));
+
+  const linkProps = localOk
+    ? ({ to: "/movie/$id", params: { id: local!.id } } as const)
+    : ({ to: "/tmdb/$id", params: { id: String(item.id) }, search: { type: mediaType } } as const);
 
   return (
-    <Link {...linkProps} className={`group relative ${fill ? "w-full" : "shrink-0 " + width} block`}>
+    <Link {...(linkProps as any)} className={`group relative ${fill ? "w-full" : "shrink-0 " + width} block`}>
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
         <img
           src={tmdbPoster(item.poster_path)}
           alt={title}
           loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className="h-full w-full object-cover transition-transform duration-400 group-hover:scale-105"
+          onError={(e) => {
+            (e.target as HTMLImageElement).style.opacity = "0.3";
+          }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
         {item.vote_average > 0 && (
           <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
             <Star className="size-2.5 fill-gold text-gold" /> {item.vote_average.toFixed(1)}
           </span>
         )}
         <div className="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity">
-          <span className="grid size-9 place-items-center rounded-full bg-primary/90 text-primary-foreground">
-            <Play className="size-3.5 fill-current" />
+          <span className="grid size-10 place-items-center rounded-full bg-primary/90 text-primary-foreground shadow-lg">
+            <Play className="size-4 fill-current" />
           </span>
         </div>
         <div className="absolute bottom-0 inset-x-0 p-2">

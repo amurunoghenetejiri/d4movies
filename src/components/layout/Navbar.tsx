@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Search, User, Menu, X, Home, Film, UserCircle, LogOut, Settings as SettingsIcon, Shield, Heart, Bookmark, Clock, Download, UploadCloud, Zap } from "lucide-react";
+import { Search, User, Menu, X, Home, Film, UserCircle, LogOut, Settings as SettingsIcon, Shield, Heart, Bookmark, Clock, Download, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ const links = [
   { to: "/trending", label: "Trending" },
   { to: "/latest", label: "Latest" },
   { to: "/genres", label: "Genres" },
-  { to: "/upload", label: "Upload" },
   { to: "/downloads", label: "Downloads" },
 ];
 
@@ -84,9 +83,6 @@ export function Navbar() {
             <Button asChild variant="ghost" size="icon" className="rounded-full">
               <Link to="/search" aria-label="Search"><Search className="size-5" /></Link>
             </Button>
-            <Button asChild variant="ghost" size="icon" className="rounded-full" title="Upload movie link">
-              <Link to="/upload" aria-label="Upload movie"><UploadCloud className="size-5" /></Link>
-            </Button>
 
             {user ? (
               <div className="relative" ref={menuRef}>
@@ -107,7 +103,6 @@ export function Navbar() {
                     </div>
                     <div className="h-px bg-border my-1" />
                     <MenuLink to="/profile" icon={User}>Profile</MenuLink>
-                    <MenuLink to="/upload" icon={UploadCloud}>Upload</MenuLink>
                     <MenuLink to="/watchlist" icon={Bookmark}>Watchlist</MenuLink>
                     <MenuLink to="/favorites" icon={Heart}>Favorites</MenuLink>
                     <MenuLink to="/history" icon={Clock}>History</MenuLink>
@@ -158,7 +153,6 @@ export function Navbar() {
             {user ? (
               <>
                 <Link to="/profile" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Profile</Link>
-                <Link to="/upload" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Upload</Link>
                 <Link to="/watchlist" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Watchlist</Link>
                 <Link to="/favorites" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Favorites</Link>
                 <Link to="/history" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">History</Link>

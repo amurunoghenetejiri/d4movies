@@ -8,6 +8,9 @@ import { PLACEHOLDER_PORTRAIT } from "@/lib/placeholders";
 
 
 export const Route = createFileRoute("/tmdb/$id")({
+  validateSearch: (s: Record<string, unknown>) => ({
+    type: s.type === "tv" || s.type === "movie" ? (s.type as "tv" | "movie") : undefined,
+  }),
   head: ({ params }) => ({
     meta: [
       { title: `Details — D4MOVIES` },
@@ -19,7 +22,9 @@ export const Route = createFileRoute("/tmdb/$id")({
 
 function TmdbDetailPage() {
   const { id } = Route.useParams();
-  const q = useTmdbDetail(id);
+  const search = Route.useSearch();
+  const mediaType = search.type === "tv" ? "tv" : "movie";
+  const q = useTmdbDetail(id, mediaType);
 
 
   if (!TMDB_ENABLED) {
@@ -39,6 +44,7 @@ function TmdbDetailPage() {
   if (q.error || !q.data) return <AppShell><div className="pt-40 text-center text-muted-foreground">Not found.</div></AppShell>;
 
   const d = q.data;
+  const displayTitle = (d as any).title || (d as any).name || "Untitled";
   const yt = tmdbYouTubeKey(d);
   const cast = d.credits?.cast?.slice(0, 12) ?? [];
   const director = d.credits?.crew?.find((c) => c.job === "Director")?.name;

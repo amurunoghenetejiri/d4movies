@@ -76,6 +76,77 @@ export function useTmdbInfiniteDiscover() {
 }
 
 // Common TMDb genre IDs
+
+/** Japanese anime — TV series (Animation + original language ja). */
+export function useTmdbAnime(limitPages = 3) {
+  return useQuery({
+    queryKey: ["tmdb", "anime", "tv", limitPages],
+    queryFn: async () => {
+      const out: TmdbItem[] = [];
+      const seen = new Set<number>();
+      for (let page = 1; page <= limitPages; page++) {
+        const d = await tmdbFetch<{ results: TmdbItem[] }>("/discover/tv", {
+          with_genres: 16,
+          with_original_language: "ja",
+          sort_by: "popularity.desc",
+          page,
+        });
+        for (const it of d.results ?? []) {
+          if (!it?.id || seen.has(it.id)) continue;
+          seen.add(it.id);
+          out.push({ ...it, media_type: "tv", title: (it as any).name || it.title });
+        }
+      }
+      // Top anime films (Japanese animation movies)
+      const films = await tmdbFetch<{ results: TmdbItem[] }>("/discover/movie", {
+        with_genres: 16,
+        with_original_language: "ja",
+        sort_by: "popularity.desc",
+        page: 1,
+      });
+      for (const it of films.results ?? []) {
+        if (!it?.id || seen.has(it.id)) continue;
+        seen.add(it.id);
+        out.push({ ...it, media_type: "movie" });
+      }
+      return out;
+    },
+    enabled: TMDB_ENABLED,
+    staleTime: 30 * 60_000,
+  });
+}
+
+/** Nollywood-leaning discover: English + Nigeria keywords via multi search batches */
+export function useTmdbNollywood() {
+  return useQuery({
+    queryKey: ["tmdb", "nollywood"],
+    queryFn: async () => {
+      const queries = ["nollywood", "nigeria movie", "funke akindele", "genevieve nnaji", "ramsey noah"];
+      const out: TmdbItem[] = [];
+      const seen = new Set<number>();
+      for (const q of queries) {
+        const d = await tmdbFetch<{ results: TmdbItem[] }>("/search/multi", {
+          query: q,
+          include_adult: "false",
+        });
+        for (const it of d.results ?? []) {
+          if (!it?.id || seen.has(it.id)) continue;
+          if ((it.media_type as string) === "person") continue;
+          seen.add(it.id);
+          out.push({
+            ...it,
+            media_type: it.media_type === "tv" ? "tv" : "movie",
+            title: (it as any).title || (it as any).name,
+          });
+        }
+      }
+      return out;
+    },
+    enabled: TMDB_ENABLED,
+    staleTime: 30 * 60_000,
+  });
+}
+
 export const TMDB_GENRES = {
   Action: 28, Adventure: 12, Animation: 16, Comedy: 35, Crime: 80,
   Documentary: 99, Drama: 18, Family: 10751, Fantasy: 14, History: 36,

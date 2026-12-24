@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import {
   Users, Film, Eye, Database, Flag, Star, Pin, EyeOff,
-  Trash2, Shield, ShieldOff, Search, TrendingUp, HardDrive, DollarSign,
+  Trash2, Shield, ShieldOff, Search, TrendingUp, HardDrive,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,14 +17,14 @@ export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "Admin Dashboard — D4MOVIES" },
-      { name: "description", content: "Manage users, movies, reports, and creator rewards on D4MOVIES." },
+      { name: "description", content: "Manage users, movies, and reports on D4MOVIES." },
       { name: "robots", content: "noindex" },
     ],
   }),
   component: AdminPage,
 });
 
-type Tab = "overview" | "movies" | "users" | "reports" | "rewards";
+type Tab = "overview" | "movies" | "users" | "reports";
 
 function AdminPage() {
   const { isAdmin, loading, user } = useAuth();
@@ -46,7 +46,6 @@ function AdminPage() {
     { id: "movies", label: "Movies", icon: Film },
     { id: "users", label: "Users", icon: Users },
     { id: "reports", label: "Reports", icon: Flag },
-    { id: "rewards", label: "Rewards", icon: DollarSign },
   ];
 
   return (
@@ -54,7 +53,7 @@ function AdminPage() {
       <PageHeader
         kicker="D4TECH Admin"
         title="Admin Dashboard"
-        subtitle="Manage the D4MOVIES universe — stats, content, users, reports, and creator payouts."
+        subtitle="Manage content, users, and reports."
       />
 
       <div className="mx-auto max-w-7xl px-4 md:px-6 pb-16">
@@ -81,7 +80,6 @@ function AdminPage() {
         {tab === "movies" && <MoviesAdmin />}
         {tab === "users" && <UsersAdmin />}
         {tab === "reports" && <ReportsAdmin />}
-        {tab === "rewards" && <RewardsAdmin />}
       </div>
     </AppShell>
   );
@@ -476,112 +474,3 @@ function ReportsAdmin() {
 }
 
 // ---------- Rewards ----------
-function RewardsAdmin() {
-  const rewards = useQuery({
-    queryKey: ["admin-rewards"],
-    queryFn: async () => {
-      // Points = 0.1 per upload; 200 pts = ₦2,000; min withdrawal ₦10,000 (=1,000 pts)
-      const [{ data: uploaders }, { data: profiles }] = await Promise.all([
-        supabase.from("movies").select("created_by").not("created_by", "is", null),
-        supabase.from("profiles").select("id, full_name, username, email, avatar_url"),
-      ]);
-      const counts = new Map<string, number>();
-      for (const u of uploaders ?? []) {
-        if (!u.created_by) continue;
-        counts.set(u.created_by, (counts.get(u.created_by) ?? 0) + 1);
-      }
-      const profileMap = new Map((profiles ?? []).map((p: any) => [p.id, p]));
-      const rows = Array.from(counts.entries()).map(([id, uploads]) => {
-        const points = +(uploads * 0.1).toFixed(2);
-        const naira = Math.floor(points * 10); // 200pts=₦2000 → 1pt=₦10
-        return { profile: profileMap.get(id), uploads, points, naira, eligible: naira >= 10000 };
-      }).sort((a, b) => b.points - a.points);
-      return rows;
-    },
-  });
-
-  const totalNaira = (rewards.data ?? []).reduce((s, r) => s + r.naira, 0);
-  const totalPoints = (rewards.data ?? []).reduce((s, r) => s + r.points, 0);
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
-        <StatCard label="Total Points" value={totalPoints.toFixed(1)} />
-        <StatCard label="Total Owed" value={`₦${totalNaira.toLocaleString()}`} />
-        <StatCard label="Eligible Creators" value={(rewards.data ?? []).filter(r => r.eligible).length} />
-      </div>
-      <div className="glass rounded-2xl p-3 md:p-5">
-        <div className="text-xs text-muted-foreground mb-3">
-          <span className="text-gradient-emerald font-semibold">Formula:</span> 0.1 pt per upload • 200 pts = ₦2,000 • Min payout ₦10,000
-        </div>
-        <div className="overflow-x-auto -mx-3 md:mx-0">
-          <table className="w-full text-sm min-w-[640px]">
-            <thead className="text-left text-xs uppercase tracking-widest text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2">Creator</th>
-                <th className="px-3 py-2">Uploads</th>
-                <th className="px-3 py-2">Points</th>
-                <th className="px-3 py-2">Balance</th>
-                <th className="px-3 py-2 text-right">Payout</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rewards.isLoading && <tr><td colSpan={5} className="py-8 text-center text-muted-foreground">Loading…</td></tr>}
-              {!rewards.isLoading && (rewards.data?.length ?? 0) === 0 && (
-                <tr><td colSpan={5} className="py-8 text-center text-muted-foreground">No creator uploads yet.</td></tr>
-              )}
-              {(rewards.data ?? []).map((r, i) => (
-                <tr key={i} className="border-t border-white/5">
-                  <td className="px-3 py-3">
-                    <div className="flex items-center gap-3">
-                      <img src={r.profile?.avatar_url || ""} alt="" className="size-9 rounded-full bg-white/10 object-cover" />
-                      <div className="min-w-0">
-                        <div className="font-semibold truncate max-w-[160px]">{r.profile?.full_name || r.profile?.username || "Unknown"}</div>
-                        <div className="text-xs text-muted-foreground truncate max-w-[160px]">{r.profile?.email}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-3 py-3">{r.uploads}</td>
-                  <td className="px-3 py-3 text-gradient-emerald font-semibold">{r.points}</td>
-                  <td className="px-3 py-3 text-gradient-gold font-semibold">₦{r.naira.toLocaleString()}</td>
-                  <td className="px-3 py-3 text-right">
-                    <Button
-                      size="sm"
-                      disabled={!r.eligible}
-                      onClick={() => toast.success(`Payout of ₦${r.naira.toLocaleString()} marked as processed`)}
-                      className="rounded-full text-xs"
-                    >
-                      {r.eligible ? "Approve" : "Below Min"}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------- Helpers ----------
-function IconAction({ children, onClick, title }: { children: React.ReactNode; onClick: () => void; title: string }) {
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      className="size-8 grid place-items-center rounded-full hover:bg-white/10 transition"
-    >
-      {children}
-    </button>
-  );
-}
-
-function StatCard({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="glass rounded-2xl p-4">
-      <div className="text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
-      <div className="mt-1 text-xl md:text-2xl font-bold text-gradient-emerald">{value}</div>
-    </div>
-  );
-}
