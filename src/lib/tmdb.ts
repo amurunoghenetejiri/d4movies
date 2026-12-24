@@ -388,3 +388,57 @@ export const TMDB_GENRE_LIST: { id: number; name: string; kind: "movie" | "tv" |
   { id: 10767, name: "Talk", kind: "tv" },
   { id: 10768, name: "War & Politics", kind: "tv" },
 ];
+
+
+/** One popular poster per genre for the Genres grid (cached). */
+export async function fetchGenreCovers(): Promise<Record<string, string>> {
+  if (!TMDB_ENABLED) return {};
+  const out: Record<string, string> = {};
+  const jobs = TMDB_GENRE_LIST.map(async (g) => {
+    const key = `${g.kind}-${g.id}`;
+    try {
+      const path = g.kind === "tv" ? "/discover/tv" : "/discover/movie";
+      const d = await tmdbFetch<{ results: TmdbItem[] }>(path, {
+        with_genres: g.id,
+        sort_by: "popularity.desc",
+        page: 1,
+        ...(g.name === "Animation" && g.kind !== "tv"
+          : {}),
+      });
+      const hit = (d.results || []).find((r) => r.poster_path) || d.results?.[0];
+      if (hit?.poster_path) out[key] = tmdbPoster(hit.poster_path, "w500");
+      else if (hit?.backdrop_path) out[key] = tmdbBackdrop(hit.backdrop_path, "w780");
+    } catch {
+      /* ignore single genre failure */
+    }
+  });
+  // Anime (Japanese) cover — not a TMDB genre id
+  jobs.push(
+    (async () => {
+      try {
+        const d = await tmdbFetch<{ results: TmdbItem[] }>("/discover/tv", {
+          with_genres: 16,
+          with_original_language: "ja",
+          sort_by: "popularity.desc",
+          page: 1,
+        });
+        const hit = (d.results || []).find((r) => r.poster_path);
+        if (hit?.poster_path) out["anime"] = tmdbPoster(hit.poster_path, "w500");
+      } catch {
+        /* ignore */
+      }
+    })(),
+  );
+  await Promise.all(jobs);
+  return out;
+}
+
+export function useGenreCovers() {
+  return useQuery({
+    queryKey: ["tmdb", "genre-covers"],
+    queryFn: fetchGenreCovers,
+    enabled: TMDB_ENABLED,
+    staleTime: 24 * 60 * 60_000,
+    gcTime: 7 * 24 * 60 * 60_000,
+  });
+}
