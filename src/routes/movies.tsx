@@ -65,7 +65,7 @@ function MoviesPage() {
           if (uploadedByTmdb.has(it.id)) continue;
         } catch { /* ignore */ }
         seen.add(it.id);
-        out.push({ ...it, media_type: it.media_type || "movie" });
+        out.push({ ...it, media_type: (it.media_type as any) || "movie" });
       }
     }
     if (!debounced) return out;

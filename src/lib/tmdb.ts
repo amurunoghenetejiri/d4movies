@@ -175,8 +175,15 @@ export const useTmdbDetail = (
 ) =>
   useQuery({
     queryKey: ["tmdb", "detail", mediaType, id],
-    queryFn: () =>
-      tmdbFetch<TmdbDetail>(`/${mediaType}/${id}`, { append_to_response: "videos,credits" }),
+    queryFn: async () => {
+      try {
+        return await tmdbFetch<TmdbDetail>(`/${mediaType}/${id}`, { append_to_response: "videos,credits" });
+      } catch {
+        // Wrong type (movie vs tv share different id spaces) — try the other
+        const other = mediaType === "movie" ? "tv" : "movie";
+        return await tmdbFetch<TmdbDetail>(`/${other}/${id}`, { append_to_response: "videos,credits" });
+      }
+    },
     enabled: TMDB_ENABLED && !!id,
     staleTime: 10 * 60_000,
   });

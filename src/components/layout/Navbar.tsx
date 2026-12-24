@@ -88,11 +88,11 @@ export function Navbar() {
               <div className="relative" ref={menuRef}>
                 <button
                   onClick={() => setMenuOpen((v) => !v)}
-                  className="size-7 rounded-full bg-gradient-to-br from-primary to-gold grid place-items-center text-sm font-bold text-primary-foreground"
+                  className="size-8 overflow-hidden rounded-full bg-gradient-to-br from-primary to-gold grid place-items-center text-sm font-bold text-primary-foreground"
                   aria-label="Account"
                 >
                   {profile?.avatar_url
-                    ? <img src={profile.avatar_url} alt="" className="size-full rounded-full object-cover" />
+                    ? <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover object-center" />
                     : initials}
                 </button>
                 {menuOpen && (
@@ -227,11 +227,11 @@ function BottomNav({ user, profile, initials }: { user: any; profile: any; initi
           <div className="flex justify-center">
             <Link
               to={meTo}
-              className="-mt-6 grid place-items-center size-14 rounded-full bg-gradient-to-br from-primary to-gold text-primary-foreground shadow-[0_10px_30px_-8px_hsl(var(--primary)/0.6)] ring-4 ring-background transition-transform active:scale-95 [&.active]:scale-105"
+              className="-mt-6 flex size-14 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-primary to-gold text-primary-foreground shadow-[0_10px_30px_-8px_hsl(var(--primary)/0.6)] ring-4 ring-background transition-transform active:scale-95 [&.active]:scale-105"
               aria-label="Me"
             >
               {profile?.avatar_url ? (
-                <img src={profile.avatar_url} alt="" className="size-full rounded-full object-cover" />
+                <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover object-center" />
               ) : user ? (
                 <span className="text-sm font-bold">{initials}</span>
               ) : (

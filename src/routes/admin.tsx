@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import {
   Users, Film, Eye, Database, Flag, Star, Pin, EyeOff,
-  Trash2, Shield, ShieldOff, Search, TrendingUp, HardDrive,
+  Trash2, Shield, ShieldOff, Search, TrendingUp, HardDrive, Play, Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -148,16 +148,32 @@ function Overview() {
   );
 }
 
+
+function IconAction({ title, onClick, children }: { title: string; onClick?: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className="size-8 grid place-items-center rounded-full hover:bg-white/10 text-muted-foreground hover:text-foreground"
+    >
+      {children}
+    </button>
+  );
+}
+
 // ---------- Movies ----------
 function MoviesAdmin() {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [edit, setEdit] = useState<any | null>(null);
+  const [saving, setSaving] = useState(false);
   const movies = useQuery({
     queryKey: ["admin-movies"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movies")
-        .select("id, title, slug, category, release_year, quality, is_hidden, is_pinned, featured, created_by, poster, rating")
+        .select("id, title, slug, category, release_year, quality, is_hidden, is_pinned, featured, created_by, poster, rating, movie_url, description")
         .order("created_at", { ascending: false })
         .limit(500);
       if (error) throw error;
@@ -179,10 +195,7 @@ function MoviesAdmin() {
 
   const del = useMutation({
     mutationFn: async (id: string) => {
-      // 1. Fetch media files for storage cleanup
-      const { data: media } = await supabase.from("media_files")
-        .select("bucket, path").eq("movie_id", id);
-      // 2. Remove storage objects grouped by bucket
+      const { data: media } = await supabase.from("media_files").select("bucket, path").eq("movie_id", id);
       const groups = new Map<string, string[]>();
       for (const m of media ?? []) {
         if (!m.bucket || !m.path) continue;
@@ -193,87 +206,186 @@ function MoviesAdmin() {
       for (const [bucket, paths] of groups) {
         await supabase.storage.from(bucket).remove(paths);
       }
-      // 3. Delete media file rows (RLS: admin can)
       await supabase.from("media_files").delete().eq("movie_id", id);
-      // 4. Delete movie
       const { error } = await supabase.from("movies").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-movies"] });
-      toast.success("Movie deleted with storage files");
+      toast.success("Movie deleted");
     },
     onError: (e: any) => toast.error(e?.message ?? "Delete failed"),
   });
+
+  const saveEdit = async () => {
+    if (!edit?.id) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from("movies")
+        .update({
+          title: edit.title,
+          movie_url: edit.movie_url || null,
+          poster: edit.poster || null,
+          category: edit.category,
+          quality: edit.quality,
+          description: edit.description || null,
+        } as any)
+        .eq("id", edit.id);
+      if (error) throw error;
+      // Best-effort: update primary source row if table exists
+      try {
+        await supabase.from("movie_sources").upsert(
+          {
+            movie_id: edit.id,
+            url: edit.movie_url,
+            label: edit.quality || "Default",
+            is_primary: true,
+          } as any,
+          { onConflict: "movie_id,label" },
+        );
+      } catch { /* optional table */ }
+      qc.invalidateQueries({ queryKey: ["admin-movies"] });
+      qc.invalidateQueries({ queryKey: ["movies"] });
+      toast.success("Movie updated");
+      setEdit(null);
+    } catch (e: any) {
+      toast.error(e?.message || "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const list = useMemo(() => {
     const rows = movies.data ?? [];
     if (!q.trim()) return rows;
     const s = q.toLowerCase();
-    return rows.filter((r: any) =>
-      r.title?.toLowerCase().includes(s) || r.slug?.toLowerCase().includes(s) || r.category?.toLowerCase().includes(s));
+    return rows.filter(
+      (r: any) =>
+        r.title?.toLowerCase().includes(s) ||
+        r.slug?.toLowerCase().includes(s) ||
+        r.category?.toLowerCase().includes(s),
+    );
   }, [movies.data, q]);
 
   return (
     <div className="glass rounded-2xl p-3 md:p-5">
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles…" className="pl-9 rounded-full bg-white/5" />
-        </div>
-        <Link to="/upload" className="text-xs rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground glow-emerald">+ Upload New</Link>
+      <div className="relative mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search movies…" className="pl-9 rounded-full bg-white/5" />
       </div>
 
-      <div className="overflow-x-auto -mx-3 md:mx-0">
-        <table className="w-full text-sm min-w-[720px]">
-          <thead className="text-left text-xs uppercase tracking-widest text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2">Title</th>
-              <th className="px-3 py-2 hidden md:table-cell">Category</th>
-              <th className="px-3 py-2 hidden sm:table-cell">Year</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2 text-right">Actions</th>
+      {edit && (
+        <div className="mb-5 rounded-2xl border border-primary/30 bg-black/40 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold text-sm">Edit · {edit.title}</h3>
+            <div className="flex gap-2">
+              {edit.slug && (
+                <Button asChild size="sm" variant="outline" className="rounded-full">
+                  <Link to="/movie/$id" params={{ id: edit.slug }}>
+                    <Play className="size-3.5 mr-1" /> Preview
+                  </Link>
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setEdit(null)}>Cancel</Button>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] text-muted-foreground">Title</label>
+              <Input value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e.target.value })} className="mt-1 rounded-xl" />
+            </div>
+            <div>
+              <label className="text-[11px] text-muted-foreground">Category</label>
+              <Input value={edit.category || ""} onChange={(e) => setEdit({ ...edit, category: e.target.value })} className="mt-1 rounded-xl" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-[11px] text-muted-foreground">Stream / file URL</label>
+              <Input value={edit.movie_url || ""} onChange={(e) => setEdit({ ...edit, movie_url: e.target.value })} placeholder="https://…mp4" className="mt-1 rounded-xl font-mono text-xs" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-[11px] text-muted-foreground">Poster URL</label>
+              <Input value={edit.poster || ""} onChange={(e) => setEdit({ ...edit, poster: e.target.value })} className="mt-1 rounded-xl font-mono text-xs" />
+            </div>
+            <div>
+              <label className="text-[11px] text-muted-foreground">Quality</label>
+              <Input value={edit.quality || ""} onChange={(e) => setEdit({ ...edit, quality: e.target.value })} className="mt-1 rounded-xl" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-[11px] text-muted-foreground">Description</label>
+              <textarea
+                value={edit.description || ""}
+                onChange={(e) => setEdit({ ...edit, description: e.target.value })}
+                rows={3}
+                className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <Button onClick={saveEdit} disabled={saving} className="rounded-full glow-emerald">
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-[11px] uppercase tracking-wide text-muted-foreground border-b border-white/5">
+              <th className="py-2 pr-2">Title</th>
+              <th className="py-2 pr-2 hidden sm:table-cell">Category</th>
+              <th className="py-2 pr-2">Flags</th>
+              <th className="py-2 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {movies.isLoading && <tr><td colSpan={5} className="text-center py-8 text-muted-foreground">Loading…</td></tr>}
-            {!movies.isLoading && list.length === 0 && <tr><td colSpan={5} className="text-center py-8 text-muted-foreground">No movies found.</td></tr>}
+            {movies.isLoading && (
+              <tr><td colSpan={4} className="py-8 text-center text-muted-foreground">Loading…</td></tr>
+            )}
             {list.map((m: any) => (
-              <tr key={m.id} className="border-t border-white/5 hover:bg-white/[0.03]">
-                <td className="px-3 py-3">
-                  <div className="flex items-center gap-3">
-                    <img src={m.poster || ""} alt="" className="w-10 h-14 rounded-md object-cover bg-white/5" />
+              <tr key={m.id} className="border-b border-white/5 hover:bg-white/[0.03]">
+                <td className="py-2.5 pr-2">
+                  <button type="button" className="flex items-center gap-2 text-left" onClick={() => setEdit({ ...m })}>
+                    {m.poster ? (
+                      <img src={m.poster} alt="" className="size-10 rounded-lg object-cover shrink-0" />
+                    ) : (
+                      <div className="size-10 rounded-lg bg-white/10 shrink-0" />
+                    )}
                     <div className="min-w-0">
-                      <div className="font-semibold truncate max-w-[180px] md:max-w-none">{m.title}</div>
-                      <div className="text-xs text-muted-foreground">★ {Number(m.rating || 0).toFixed(1)} • {m.quality}</div>
+                      <div className="font-medium line-clamp-1">{m.title}</div>
+                      <div className="text-[10px] text-muted-foreground">{m.release_year} · {m.slug}</div>
                     </div>
-                  </div>
+                  </button>
                 </td>
-                <td className="px-3 py-3 hidden md:table-cell text-muted-foreground">{m.category}</td>
-                <td className="px-3 py-3 hidden sm:table-cell text-muted-foreground">{m.release_year}</td>
-                <td className="px-3 py-3">
+                <td className="py-2 pr-2 hidden sm:table-cell text-muted-foreground text-xs">{m.category}</td>
+                <td className="py-2 pr-2">
                   <div className="flex flex-wrap gap-1">
-                    {m.is_hidden && <span className="text-[10px] rounded-full bg-red-500/20 text-red-300 px-2 py-0.5">Hidden</span>}
-                    {m.is_pinned && <span className="text-[10px] rounded-full bg-yellow-500/20 text-yellow-300 px-2 py-0.5">Pinned</span>}
-                    {m.featured && <span className="text-[10px] rounded-full bg-primary/20 text-primary px-2 py-0.5">Featured</span>}
-                    {!m.is_hidden && !m.is_pinned && !m.featured && <span className="text-[10px] text-muted-foreground">Public</span>}
+                    {m.is_pinned && <span className="text-[9px] px-1.5 py-0.5 rounded bg-primary/20 text-primary">pin</span>}
+                    {m.featured && <span className="text-[9px] px-1.5 py-0.5 rounded bg-gold/20 text-gold">feat</span>}
+                    {m.is_hidden && <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">hidden</span>}
                   </div>
                 </td>
-                <td className="px-3 py-3">
+                <td className="py-2">
                   <div className="flex justify-end gap-1">
-                    <IconAction title={m.is_pinned ? "Unpin" : "Pin"} onClick={() => toggle.mutate({ id: m.id, field: "is_pinned", value: !m.is_pinned })}>
-                      <Pin className={`size-4 ${m.is_pinned ? "text-yellow-400" : ""}`} />
+                    {m.slug && (
+                      <IconAction title="Preview / play">
+                        <Link to="/movie/$id" params={{ id: m.slug }} className="grid place-items-center">
+                          <Play className="size-4 text-primary" />
+                        </Link>
+                      </IconAction>
+                    )}
+                    <IconAction title="Edit" onClick={() => setEdit({ ...m })}>
+                      <Pencil className="size-4" />
                     </IconAction>
-                    <IconAction title={m.featured ? "Unfeature" : "Feature"} onClick={() => toggle.mutate({ id: m.id, field: "featured", value: !m.featured })}>
-                      <Star className={`size-4 ${m.featured ? "text-primary" : ""}`} />
+                    <IconAction title="Pin" onClick={() => toggle.mutate({ id: m.id, field: "is_pinned", value: !m.is_pinned })}>
+                      <Pin className={`size-4 ${m.is_pinned ? "text-primary" : ""}`} />
                     </IconAction>
-                    <IconAction title={m.is_hidden ? "Unhide" : "Hide"} onClick={() => toggle.mutate({ id: m.id, field: "is_hidden", value: !m.is_hidden })}>
+                    <IconAction title="Hide" onClick={() => toggle.mutate({ id: m.id, field: "is_hidden", value: !m.is_hidden })}>
                       <EyeOff className={`size-4 ${m.is_hidden ? "text-red-400" : ""}`} />
                     </IconAction>
                     <IconAction
                       title="Delete"
                       onClick={() => {
-                        if (confirm(`Delete "${m.title}" and all its files? This cannot be undone.`)) del.mutate(m.id);
+                        if (confirm(`Delete "${m.title}"?`)) del.mutate(m.id);
                       }}
                     >
                       <Trash2 className="size-4 text-red-400" />
