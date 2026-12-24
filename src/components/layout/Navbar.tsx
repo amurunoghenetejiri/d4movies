@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Search, User, Menu, X, Home, Film, UserCircle, LogOut, Settings as SettingsIcon, Shield, Heart, Bookmark, Clock, Download, Zap } from "lucide-react";
+import { Search, User, Menu, X, Home, Film, UserCircle, LogOut, Settings as SettingsIcon, Shield, Heart, Bookmark, Clock, Download, UploadCloud, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
@@ -83,6 +83,9 @@ export function Navbar() {
             <Button asChild variant="ghost" size="icon" className="rounded-full">
               <Link to="/search" aria-label="Search"><Search className="size-5" /></Link>
             </Button>
+            <Button asChild variant="ghost" size="icon" className="hidden md:inline-flex rounded-full" title="Upload movie">
+              <Link to="/upload" aria-label="Upload movie"><UploadCloud className="size-5" /></Link>
+            </Button>
 
             {user ? (
               <div className="relative" ref={menuRef}>
@@ -107,6 +110,7 @@ export function Navbar() {
                     <MenuLink to="/favorites" icon={Heart}>Favorites</MenuLink>
                     <MenuLink to="/history" icon={Clock}>History</MenuLink>
                     <MenuLink to="/downloads" icon={Download}>Downloads</MenuLink>
+                    <MenuLink to="/upload" icon={UploadCloud}>Upload</MenuLink>
                     <MenuLink to="/settings" icon={SettingsIcon}>Settings</MenuLink>
                     {isModerator && !isAdmin && <MenuLink to="/moderator" icon={Shield}>Moderator</MenuLink>}
                     {isAdmin && <MenuLink to="/admin" icon={Shield}>Admin</MenuLink>}
@@ -157,16 +161,20 @@ export function Navbar() {
                 <Link to="/favorites" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Favorites</Link>
                 <Link to="/history" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">History</Link>
                 <Link to="/downloads" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Downloads</Link>
+                <Link to="/upload" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Upload</Link>
                 <Link to="/settings" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Settings</Link>
                 {isModerator && <Link to="/moderator" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Moderator</Link>}
                 {isAdmin && <Link to="/admin" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Admin</Link>}
                 <Button className="mt-3 rounded-full" variant="destructive" onClick={doSignOut}>Sign out</Button>
               </>
             ) : (
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <Button asChild variant="outline"><Link to="/login">Login</Link></Button>
-                <Button asChild><Link to="/register">Sign up</Link></Button>
-              </div>
+              <>
+                <Link to="/upload" className="rounded-lg px-3 py-3 text-base hover:bg-white/5">Upload</Link>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <Button asChild variant="outline"><Link to="/login">Login</Link></Button>
+                  <Button asChild><Link to="/register">Sign up</Link></Button>
+                </div>
+              </>
             )}
           </div>
         </div>

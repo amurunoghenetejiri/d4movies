@@ -37,52 +37,76 @@ function SkeletonCard() {
 function CatalogCard({ item }: { item: CatalogItem }) {
   const [src, setSrc] = useState(item.poster || titlePlaceholder(item.title, item.year));
 
-  const href =
-    item.playable && item.localId
-      ? `/movie/${item.localId}`
-      : item.tmdbId
-        ? `/tmdb/${item.tmdbId}`
-        : item.anilistId
-          ? `/search?q=${encodeURIComponent(item.title)}`
-          : `/search?q=${encodeURIComponent(item.title)}`;
+  const mediaType: "tv" | "movie" =
+    item.mediaType === "movie"
+      ? "movie"
+      : item.mediaType === "tv"
+        ? "tv"
+        : item.type === "Movie"
+          ? "movie"
+          : "tv";
 
-  return (
-    <Link to={href} className="group relative shrink-0 w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 md:w-32 block">
-      <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
-        <img
-          src={src}
-          alt={item.title}
-          loading="lazy"
-          decoding="async"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          onError={() => setSrc(titlePlaceholder(item.title, item.year))}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
-        {item.rating > 0 && (
-          <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
-            <Star className="size-2.5 fill-gold text-gold" /> {Number(item.rating).toFixed(1)}
-          </span>
-        )}
-        <span className="absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/90 backdrop-blur-sm">
-          {item.type}
+  const className =
+    "group relative shrink-0 w-[30vw] max-w-[130px] min-w-[96px] sm:w-28 md:w-32 block";
+
+  const body = (
+    <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-muted ring-1 ring-white/5">
+      <img
+        src={src}
+        alt={item.title}
+        loading="lazy"
+        decoding="async"
+        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+        onError={() => setSrc(titlePlaceholder(item.title, item.year))}
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+      {item.rating > 0 && (
+        <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
+          <Star className="size-2.5 fill-gold text-gold" /> {Number(item.rating).toFixed(1)}
         </span>
-        {item.playable && (
-          <span className="absolute left-1.5 bottom-10 rounded-md bg-primary/90 px-1.5 py-0.5 text-[9px] font-bold text-primary-foreground">
-            Play
-          </span>
-        )}
-        <div className="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity">
-          <span className="grid size-9 place-items-center rounded-full bg-primary/90 text-primary-foreground">
-            <Play className="size-3.5 fill-current" />
-          </span>
-        </div>
-        <div className="absolute bottom-0 inset-x-0 p-2">
-          <h3 className="text-[11px] sm:text-xs font-semibold line-clamp-2 leading-snug text-white">
-            {item.title}
-          </h3>
-          {item.year ? <p className="text-[10px] text-white/70">{item.year}</p> : null}
-        </div>
+      )}
+      {item.playable && (
+        <span className="absolute right-1.5 top-1.5 rounded-md bg-primary px-1.5 py-0.5 text-[9px] font-bold text-primary-foreground">
+          PLAY
+        </span>
+      )}
+      <div className="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity">
+        <span className="grid size-10 place-items-center rounded-full bg-primary/90 text-primary-foreground shadow-lg">
+          <Play className="size-4 fill-current" />
+        </span>
       </div>
+      <div className="absolute bottom-0 inset-x-0 p-2">
+        <h3 className="text-[11px] sm:text-xs font-semibold line-clamp-2 leading-snug text-white">{item.title}</h3>
+        <p className="text-[10px] text-white/70">
+          {item.year || ""}{item.type ? ` · ${item.type}` : ""}
+        </p>
+      </div>
+    </div>
+  );
+
+  if (item.playable && item.localId) {
+    return (
+      <Link to="/movie/$id" params={{ id: item.localId }} className={className}>
+        {body}
+      </Link>
+    );
+  }
+  if (item.tmdbId) {
+    return (
+      <Link
+        to="/tmdb/$id"
+        params={{ id: String(item.tmdbId) }}
+        search={{ type: mediaType }}
+        className={className}
+      >
+        {body}
+      </Link>
+    );
+  }
+  // Anilist / Jikan without TMDB id — open search so user still gets results
+  return (
+    <Link to="/search" search={{ q: item.title }} className={className}>
+      {body}
     </Link>
   );
 }

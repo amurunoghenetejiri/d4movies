@@ -102,7 +102,32 @@ export async function fetchCatalogSlug(slug: CatalogSlug): Promise<CatalogItem[]
       "first_air_date.lte": today,
     });
   }
-  // anime
+  // anime — Japanese animation from TMDB (real IDs so detail pages open)
+  try {
+    const [tv, films] = await Promise.all([
+      tmdbDiscover("/discover/tv", {
+        with_genres: "16",
+        with_original_language: "ja",
+        sort_by: "popularity.desc",
+      }),
+      tmdbDiscover("/discover/movie", {
+        with_genres: "16",
+        with_original_language: "ja",
+        sort_by: "popularity.desc",
+      }),
+    ]);
+    const seen = new Set<number>();
+    const out: CatalogItem[] = [];
+    for (const it of [...tv, ...films]) {
+      const id = it.tmdbId;
+      if (id == null || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ ...it, type: "Anime" });
+    }
+    if (out.length > 0) return out;
+  } catch {
+    /* fall through */
+  }
   try {
     return await fetchAnimeAnilist();
   } catch {
