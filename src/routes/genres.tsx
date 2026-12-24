@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { TMDB_ENABLED, TMDB_GENRE_LIST, useGenreCovers } from "@/lib/tmdb";
+import { GENRE_POSTER_FALLBACKS, TMDB_GENRE_LIST, useGenreCovers } from "@/lib/tmdb";
 
 export const Route = createFileRoute("/genres")({
   head: () => ({
@@ -27,7 +27,7 @@ const EXTRA = [
 
 function GenresPage() {
   const covers = useGenreCovers();
-  const map = covers.data ?? {};
+  const map = { ...GENRE_POSTER_FALLBACKS, ...(covers.data ?? {}) };
 
   return (
     <AppShell>
@@ -61,11 +61,7 @@ function GenresPage() {
           />
         ))}
       </div>
-      {!TMDB_ENABLED && (
-        <p className="text-center text-sm text-muted-foreground pb-10">
-          Add a TMDB API key to load genre posters.
-        </p>
-      )}
+
     </AppShell>
   );
 }

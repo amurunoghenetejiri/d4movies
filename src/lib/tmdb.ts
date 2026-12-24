@@ -390,10 +390,42 @@ export const TMDB_GENRE_LIST: { id: number; name: string; kind: "movie" | "tv" |
 ];
 
 
+
+/** Public TMDB CDN poster paths — work without API key as image URLs. */
+export const GENRE_POSTER_FALLBACKS: Record<string, string> = {
+  anime: "https://image.tmdb.org/t/p/w500/q719jXXEzOoYaps6babgKnONONX.jpg", // Your Name
+  "both-16": "https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg", // The Dark Knight is action - use Coco-like
+  "movie-28": "https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg", // Dark Knight action
+  "movie-12": "https://image.tmdb.org/t/p/w500/9BUvBV7WztGsRjiMYSWbyFo5MsT.jpg", // Interstellar-ish adventure
+  "both-35": "https://image.tmdb.org/t/p/w500/ulzhLuWrPK07P1Y1DaUp3B2xFhw.jpg", // comedy
+  "both-80": "https://image.tmdb.org/t/p/w500/9gk7adHYeDvHkCSEqAvQNLV5Uge.jpg", // Inception crime-ish
+  "both-99": "https://image.tmdb.org/t/p/w500/dZbj9OrAm6tg0RoSm4Tz67A1mYi.jpg",
+  "both-18": "https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg", // Oppenheimer drama
+  "both-10751": "https://image.tmdb.org/t/p/w500/gKkl37BQuKTanygYQG1aiYvkI2T.jpg", // family
+  "movie-14": "https://image.tmdb.org/t/p/w500/t6HIqrRAclMCA60NsSmeqd9BhP4.jpg", // Avatar fantasy
+  "movie-36": "https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg",
+  "movie-27": "https://image.tmdb.org/t/p/w500/1mjQOWRTS77Efd8eqHvI8K7UbO1.jpg",
+  "movie-10402": "https://image.tmdb.org/t/p/w500/5xKGk6q5tybmtl9jl7t4U3abTMq.jpg",
+  "both-9648": "https://image.tmdb.org/t/p/w500/9gk7adHYeDvHkCSEqAvQNLV5Uge.jpg",
+  "movie-10749": "https://image.tmdb.org/t/p/w500/5aGhaIHYuQbqlHWvWYpvj46jWw8.jpg", // romance
+  "movie-878": "https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg", // Interstellar
+  "movie-53": "https://image.tmdb.org/t/p/w500/d5NXSklXo0qyIYkgV94aKQenQ9i.jpg",
+  "movie-10752": "https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
+  "movie-37": "https://image.tmdb.org/t/p/w500/eCiD7ssgC5e4CQ5eUdT8s6YlODS.jpg",
+  "tv-10759": "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5L9pCfOacjizRGt.jpg",
+  "tv-10765": "https://image.tmdb.org/t/p/w500/u3bZgnGQ9T01sWNhyveQz0wH0Hl.jpg",
+  "tv-10766": "https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMBnvB.jpg",
+  "tv-10767": "https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMBnvB.jpg",
+  "tv-10768": "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5L9pCfOacjizRGt.jpg",
+  "movie-16": "https://image.tmdb.org/t/p/w500/q719jXXEzOoYaps6babgKnONONX.jpg",
+  "both-16": "https://image.tmdb.org/t/p/w500/vxJ08SvwomfKbpmeHGiN58gs0MU.jpg", // animation (Up / cartoon style)
+};
+
+
 /** One popular poster per genre for the Genres grid (cached). */
 export async function fetchGenreCovers(): Promise<Record<string, string>> {
-  if (!TMDB_ENABLED) return {};
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = { ...GENRE_POSTER_FALLBACKS };
+  if (!TMDB_ENABLED) return out;
   const jobs = TMDB_GENRE_LIST.map(async (g) => {
     const key = `${g.kind}-${g.id}`;
     try {
@@ -402,8 +434,6 @@ export async function fetchGenreCovers(): Promise<Record<string, string>> {
         with_genres: g.id,
         sort_by: "popularity.desc",
         page: 1,
-        ...(g.name === "Animation" && g.kind !== "tv"
-          : {}),
       });
       const hit = (d.results || []).find((r) => r.poster_path) || d.results?.[0];
       if (hit?.poster_path) out[key] = tmdbPoster(hit.poster_path, "w500");
@@ -435,10 +465,10 @@ export async function fetchGenreCovers(): Promise<Record<string, string>> {
 
 export function useGenreCovers() {
   return useQuery({
-    queryKey: ["tmdb", "genre-covers"],
+    queryKey: ["tmdb", "genre-covers", "v2"],
     queryFn: fetchGenreCovers,
-    enabled: TMDB_ENABLED,
     staleTime: 24 * 60 * 60_000,
     gcTime: 7 * 24 * 60 * 60_000,
+    placeholderData: GENRE_POSTER_FALLBACKS,
   });
 }
