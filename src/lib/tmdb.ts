@@ -227,3 +227,164 @@ export function extractCrew(detail: TmdbDetail | undefined) {
     producers: byJob("Producer"),
   };
 }
+
+/** Browse modes with multi-page fetch (~20 items per TMDB page). */
+export type TmdbBrowseMode = "tv" | "anime" | "trending" | "latest" | "genre-movie" | "genre-tv";
+
+export async function tmdbBrowsePage(
+  mode: TmdbBrowseMode,
+  page: number,
+  genreId?: number,
+): Promise<{ results: TmdbItem[]; page: number; total_pages: number }> {
+  if (!TMDB_ENABLED) return { results: [], page: 1, total_pages: 0 };
+  const year = new Date().getFullYear(); // 2026 when current
+
+  if (mode === "tv") {
+    return tmdbFetch("/discover/tv", {
+      sort_by: "popularity.desc",
+      page,
+      "vote_count.gte": 20,
+    }).then((d: any) => ({
+      results: (d.results || []).map((r: any) => ({ ...r, media_type: "tv" as const, title: r.name || r.title })),
+      page: d.page,
+      total_pages: d.total_pages,
+    }));
+  }
+  if (mode === "anime") {
+    // Alternate TV / movie Japanese animation across pages
+    const isMovie = page % 2 === 0;
+    const apiPage = Math.ceil(page / 2);
+    if (isMovie) {
+      return tmdbFetch("/discover/movie", {
+        with_genres: 16,
+        with_original_language: "ja",
+        sort_by: "popularity.desc",
+        page: apiPage,
+      }).then((d: any) => ({
+        results: (d.results || []).map((r: any) => ({ ...r, media_type: "movie" as const })),
+        page,
+        total_pages: Math.max(d.total_pages * 2, 500),
+      }));
+    }
+    return tmdbFetch("/discover/tv", {
+      with_genres: 16,
+      with_original_language: "ja",
+      sort_by: "popularity.desc",
+      page: apiPage,
+    }).then((d: any) => ({
+      results: (d.results || []).map((r: any) => ({ ...r, media_type: "tv" as const, title: r.name || r.title })),
+      page,
+      total_pages: Math.max(d.total_pages * 2, 500),
+    }));
+  }
+  if (mode === "trending") {
+    // 2026 (current year) releases + trending week mixed by page
+    if (page === 1) {
+      return tmdbFetch("/trending/movie/week", { page: 1 }).then((d: any) => ({
+        results: (d.results || []).map((r: any) => ({ ...r, media_type: "movie" as const })),
+        page: 1,
+        total_pages: 500,
+      }));
+    }
+    return tmdbFetch("/discover/movie", {
+      primary_release_year: year,
+      sort_by: "popularity.desc",
+      page: page - 1,
+      "vote_count.gte": 5,
+    }).then((d: any) => ({
+      results: (d.results || []).map((r: any) => ({ ...r, media_type: "movie" as const })),
+      page,
+      total_pages: Math.min(d.total_pages + 1, 500),
+    }));
+  }
+  if (mode === "latest") {
+    return tmdbFetch("/discover/movie", {
+      sort_by: "primary_release_date.desc",
+      "primary_release_date.lte": new Date().toISOString().slice(0, 10),
+      "vote_count.gte": 5,
+      page,
+    }).then((d: any) => ({
+      results: (d.results || []).map((r: any) => ({ ...r, media_type: "movie" as const })),
+      page: d.page,
+      total_pages: d.total_pages,
+    }));
+  }
+  if (mode === "genre-movie" && genreId) {
+    return tmdbFetch("/discover/movie", {
+      with_genres: genreId,
+      sort_by: "popularity.desc",
+      page,
+    }).then((d: any) => ({
+      results: (d.results || []).map((r: any) => ({ ...r, media_type: "movie" as const })),
+      page: d.page,
+      total_pages: d.total_pages,
+    }));
+  }
+  if (mode === "genre-tv" && genreId) {
+    return tmdbFetch("/discover/tv", {
+      with_genres: genreId,
+      sort_by: "popularity.desc",
+      page,
+    }).then((d: any) => ({
+      results: (d.results || []).map((r: any) => ({ ...r, media_type: "tv" as const, title: r.name || r.title })),
+      page: d.page,
+      total_pages: d.total_pages,
+    }));
+  }
+  return { results: [], page: 1, total_pages: 0 };
+}
+
+/** Load several TMDB pages per "Show more" (~60–80 cards). */
+export function useTmdbBrowse(mode: TmdbBrowseMode, genreId?: number, pagesPerLoad = 4) {
+  return useInfiniteQuery({
+    queryKey: ["tmdb-browse", mode, genreId, pagesPerLoad],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
+      const start = pageParam as number;
+      const all: TmdbItem[] = [];
+      let lastPage = start;
+      let totalPages = 1;
+      for (let i = 0; i < pagesPerLoad; i++) {
+        const p = start + i;
+        const batch = await tmdbBrowsePage(mode, p, genreId);
+        totalPages = batch.total_pages;
+        lastPage = batch.page;
+        for (const r of batch.results) {
+          if (r?.id) all.push(r);
+        }
+        if (p >= batch.total_pages) break;
+      }
+      return { results: all, nextStart: lastPage + 1, total_pages: totalPages, start };
+    },
+    getNextPageParam: (last) =>
+      last.nextStart <= Math.min(last.total_pages, 500) ? last.nextStart : undefined,
+    enabled: TMDB_ENABLED && (mode !== "genre-movie" && mode !== "genre-tv" ? true : !!genreId),
+    staleTime: 10 * 60_000,
+  });
+}
+
+export const TMDB_GENRE_LIST: { id: number; name: string; kind: "movie" | "tv" | "both" }[] = [
+  { id: 28, name: "Action", kind: "movie" },
+  { id: 12, name: "Adventure", kind: "movie" },
+  { id: 16, name: "Animation", kind: "both" },
+  { id: 35, name: "Comedy", kind: "both" },
+  { id: 80, name: "Crime", kind: "both" },
+  { id: 99, name: "Documentary", kind: "both" },
+  { id: 18, name: "Drama", kind: "both" },
+  { id: 10751, name: "Family", kind: "both" },
+  { id: 14, name: "Fantasy", kind: "movie" },
+  { id: 36, name: "History", kind: "movie" },
+  { id: 27, name: "Horror", kind: "movie" },
+  { id: 10402, name: "Music", kind: "movie" },
+  { id: 9648, name: "Mystery", kind: "both" },
+  { id: 10749, name: "Romance", kind: "movie" },
+  { id: 878, name: "Sci-Fi", kind: "movie" },
+  { id: 53, name: "Thriller", kind: "movie" },
+  { id: 10752, name: "War", kind: "movie" },
+  { id: 37, name: "Western", kind: "movie" },
+  { id: 10759, name: "Action & Adventure", kind: "tv" },
+  { id: 10765, name: "Sci-Fi & Fantasy", kind: "tv" },
+  { id: 10766, name: "Soap", kind: "tv" },
+  { id: 10767, name: "Talk", kind: "tv" },
+  { id: 10768, name: "War & Politics", kind: "tv" },
+];

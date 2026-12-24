@@ -173,7 +173,7 @@ export async function rehydrateGuestDownloadsFromIdb() {
   const items = read();
   for (const item of items) {
     if (blobUrls.has(item.id)) continue;
-    if (item.status !== "ready" && item.progress < 1) continue;
+    if (item.status !== "ready" && item.progress < 2 && item.downloadedBytes < 200_000) continue;
     try {
       const blob = await idbGetVideo(item.id);
       if (blob && blob.size > 0) {
@@ -371,10 +371,11 @@ async function runDownload(id: string) {
           totalBytes: total,
           ...(speed > 0 ? { speedBps: speed } : {}),
         });
-        // Every ~1.5MB refresh playable partial blob (watch while downloading)
-        if (received > 0 && received % (1_500_000) < (value?.length || 0) + 1) {
-          rebuildPlayableFromChunks(id, item.fileName);
-        } else if (received > 256_000 && !blobUrls.has(id)) {
+        // Refresh playable partial blob often so 50% downloads can play offline
+        const shouldRebuild =
+          received >= 200_000 &&
+          (!blobUrls.has(id) || received % 512_000 < (value?.length || 1));
+        if (shouldRebuild) {
           rebuildPlayableFromChunks(id, item.fileName);
         }
       }

@@ -51,6 +51,7 @@ import { Route as ApiMovieDownloadRouteImport } from './routes/api/movie-downloa
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as CategorySlugRouteImport } from './routes/category.$slug'
+import { Route as GenreIdRouteImport } from './routes/genre.$id'
 import { Route as MovieIdRouteImport } from './routes/movie.$id'
 import { Route as OmdbIdRouteImport } from './routes/omdb.$id'
 import { Route as TmdbIdRouteImport } from './routes/tmdb.$id'
@@ -271,6 +272,11 @@ const CategorySlugRoute = CategorySlugRouteImport.update({
   path: '/category/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GenreIdRoute = GenreIdRouteImport.update({
+  id: '/genre/$id',
+  path: '/genre/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MovieIdRoute = MovieIdRouteImport.update({
   id: '/movie/$id',
   path: '/movie/$id',
@@ -360,6 +366,7 @@ export interface FileRoutesByFullPath {
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/category/$slug': typeof CategorySlugRoute
+  '/genre/$id': typeof GenreIdRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
@@ -413,6 +420,7 @@ export interface FileRoutesByTo {
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/category/$slug': typeof CategorySlugRoute
+  '/genre/$id': typeof GenreIdRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
@@ -467,6 +475,7 @@ export interface FileRoutesById {
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/category/$slug': typeof CategorySlugRoute
+  '/genre/$id': typeof GenreIdRoute
   '/movie/$id': typeof MovieIdRouteWithChildren
   '/omdb/$id': typeof OmdbIdRoute
   '/tmdb/$id': typeof TmdbIdRoute
@@ -522,6 +531,7 @@ export interface FileRouteTypes {
     | '/api/youtube'
     | '/auth/callback'
     | '/category/$slug'
+    | '/genre/$id'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
@@ -575,6 +585,7 @@ export interface FileRouteTypes {
     | '/api/youtube'
     | '/auth/callback'
     | '/category/$slug'
+    | '/genre/$id'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
@@ -628,6 +639,7 @@ export interface FileRouteTypes {
     | '/api/youtube'
     | '/auth/callback'
     | '/category/$slug'
+    | '/genre/$id'
     | '/movie/$id'
     | '/omdb/$id'
     | '/tmdb/$id'
@@ -682,6 +694,7 @@ export interface RootRouteChildren {
   ApiYoutubeRoute: typeof ApiYoutubeRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   CategorySlugRoute: typeof CategorySlugRoute
+  GenreIdRoute: typeof GenreIdRoute
   MovieIdRoute: typeof MovieIdRouteWithChildren
   OmdbIdRoute: typeof OmdbIdRoute
   TmdbIdRoute: typeof TmdbIdRoute
@@ -988,6 +1001,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CategorySlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/genre/$id': {
+      id: '/genre/$id'
+      path: '/genre/$id'
+      fullPath: '/genre/$id'
+      preLoaderRoute: typeof GenreIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/movie/$id': {
       id: '/movie/$id'
       path: '/movie/$id'
@@ -1108,6 +1128,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiYoutubeRoute: ApiYoutubeRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   CategorySlugRoute: CategorySlugRoute,
+  GenreIdRoute: GenreIdRoute,
   MovieIdRoute: MovieIdRouteWithChildren,
   OmdbIdRoute: OmdbIdRoute,
   TmdbIdRoute: TmdbIdRoute,

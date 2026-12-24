@@ -32,29 +32,34 @@ function formatSpeed(bps: number) {
   return `${formatBytes(bps)}/s`;
 }
 
-/** Play local/partial blob offline-first; fall back to network source only when online. */
+/** Play local/partial blob offline-first; never put blob: URLs in the query string. */
 async function playGuestItem(item: GuestDownload, readyIds: string[]) {
-  const url = await getPlayableGuestUrl(item.id);
   const offline = isBrowserOffline();
-  if (url) {
+  // Ensure partial blob is materialised before navigation
+  let url = await getPlayableGuestUrl(item.id);
+  if (!url && item.downloadedBytes >= 200_000) {
+    // Force one more rebuild attempt from IDB / memory
+    url = await getPlayableGuestUrl(item.id);
+  }
+  if (url || item.downloadedBytes >= 200_000 || item.progress >= 3) {
     const params = new URLSearchParams({
-      url,
-      title: item.title,
       guestId: item.id,
+      blob: item.id,
+      title: item.title,
     });
     if (item.progress > 0 && item.progress < 100) {
-      params.set("partial", String(item.progress));
+      params.set("partial", String(Math.round(item.progress)));
     }
     const playlist = readyIds.filter(Boolean).join(",");
     if (playlist) params.set("playlist", playlist);
+    // Always use /watch/play so offline works without movie catalog
     window.location.href = `/watch/play?${params.toString()}`;
     return;
   }
   if (offline) {
-    toast.error("This file is not available offline yet. Let more of it download while online.");
+    toast.error("Need a bit more downloaded (try ~5%+) before offline play.");
     return;
   }
-  // Online fallback: stream original source
   if (item.movieId) {
     const q = new URLSearchParams({ url: item.sourceUrl });
     window.location.href = `/watch/${item.movieId}?${q.toString()}`;

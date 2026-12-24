@@ -33,17 +33,32 @@ function WatchPage() {
   const partialPct = search?.get("partial") || "";
 
   const [blobUrl, setBlobUrl] = useState<string>("");
+  const [blobReady, setBlobReady] = useState(!blobId);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       if (blobId) {
-        const u = (await getPlayableGuestUrl(blobId)) || getGuestBlobUrl(blobId) || "";
-        if (!cancelled) setBlobUrl(u);
+        setBlobReady(false);
+        // Retry a few times — IDB rehydrate may still be running
+        let u = "";
+        for (let i = 0; i < 5; i++) {
+          u = (await getPlayableGuestUrl(blobId)) || getGuestBlobUrl(blobId) || "";
+          if (u) break;
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        if (!cancelled) {
+          setBlobUrl(u);
+          setBlobReady(true);
+        }
         return;
       }
-      // directUrl may already be a blob: URL from Downloads
       if (directUrl.startsWith("blob:")) {
-        if (!cancelled) setBlobUrl(directUrl);
+        if (!cancelled) {
+          setBlobUrl(directUrl);
+          setBlobReady(true);
+        }
+      } else {
+        if (!cancelled) setBlobReady(true);
       }
     })();
     return () => { cancelled = true; };
@@ -115,13 +130,22 @@ function WatchPage() {
       .slice(0, 16);
   }, [all, m]);
 
+  if (blobId && !blobReady) {
+    return (
+      <AppShell>
+        <div className="px-4 pt-20 text-center text-muted-foreground text-sm">Preparing offline playback…</div>
+      </AppShell>
+    );
+  }
   if (!m && !directUrl && !blobUrl) {
     return (
       <AppShell>
         <div className="px-4 pt-20 text-center text-muted-foreground">
-          Title not found.{" "}
-          <Link to="/" className="text-primary">
-            Home
+          {blobId
+            ? "Offline file not found. Open Downloads and try Play again after more has downloaded."
+            : "Title not found."}{" "}
+          <Link to="/downloads" className="text-primary">
+            Downloads
           </Link>
         </div>
       </AppShell>
