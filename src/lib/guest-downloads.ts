@@ -1,3 +1,6 @@
+import { idbDeleteVideo, idbGetVideo, idbPutVideo } from "@/lib/offline-db";
+import { isBrowserOffline } from "@/components/offline/OfflineProvider";
+
 /**
  * Guest download queue — no login, up to 7 concurrent, pause/resume/retry from byte offset.
  */
@@ -67,6 +70,7 @@ export function removeGuestDownload(id: string) {
     URL.revokeObjectURL(blob);
     blobUrls.delete(id);
   }
+  void idbDeleteVideo(id);
   pumpQueue();
 }
 
@@ -99,6 +103,7 @@ function finishWithBlob(id: string, blob: Blob, fileName: string) {
   const prev = blobUrls.get(id);
   if (prev) URL.revokeObjectURL(prev);
   blobUrls.set(id, url);
+  void idbPutVideo(id, blob).catch(() => undefined);
   patch(id, {
     status: "ready",
     progress: 100,
@@ -111,19 +116,76 @@ function finishWithBlob(id: string, blob: Blob, fileName: string) {
   controllers.delete(id);
   pumpQueue();
 
-  // Offer native save where possible
   try {
     const a = document.createElement("a");
     a.href = url;
     a.download = fileName;
     a.style.display = "none";
     document.body.appendChild(a);
-    // Don't auto-click — user taps Save on card
     a.remove();
   } catch {
     /* ignore */
   }
 }
+
+/** Build / refresh a playable blob URL from in-memory chunks (partial OK). */
+function rebuildPlayableFromChunks(id: string, fileName: string) {
+  const chunks = chunksStore.get(id);
+  if (!chunks || chunks.length === 0) return null;
+  const mime = mimeForName(fileName);
+  const blob = new Blob(chunks as BlobPart[], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const prev = blobUrls.get(id);
+  if (prev) URL.revokeObjectURL(prev);
+  blobUrls.set(id, url);
+  // Persist partial so offline / reload can still play up to this point
+  void idbPutVideo(id, blob).catch(() => undefined);
+  return url;
+}
+
+/** Play URL for ready OR in-progress downloads (partial file). */
+export async function getPlayableGuestUrl(id: string): Promise<string | null> {
+  // Prefer live memory blob
+  const live = blobUrls.get(id);
+  if (live) return live;
+
+  const item = read().find((x) => x.id === id);
+  if (!item) return null;
+
+  // Rebuild from in-flight chunks
+  if (chunksStore.has(id)) {
+    const u = rebuildPlayableFromChunks(id, item.fileName);
+    if (u) return u;
+  }
+
+  // Restore from IndexedDB (offline / after refresh)
+  const stored = await idbGetVideo(id);
+  if (stored && stored.size > 0) {
+    const url = URL.createObjectURL(stored);
+    blobUrls.set(id, url);
+    return url;
+  }
+  return null;
+}
+
+/** Hydrate blob URLs from IDB after app load */
+export async function rehydrateGuestDownloadsFromIdb() {
+  const items = read();
+  for (const item of items) {
+    if (blobUrls.has(item.id)) continue;
+    if (item.status !== "ready" && item.progress < 1) continue;
+    try {
+      const blob = await idbGetVideo(item.id);
+      if (blob && blob.size > 0) {
+        blobUrls.set(item.id, URL.createObjectURL(blob));
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  listeners.forEach((fn) => fn());
+}
+
 
 export function enqueueGuestDownload(input: {
   title: string;
@@ -134,6 +196,9 @@ export function enqueueGuestDownload(input: {
   fileName?: string;
   movieId?: string;
 }): string {
+  if (isBrowserOffline()) {
+    throw new Error("You are offline — downloads need an internet connection.");
+  }
   const quality = (input.quality || "HD").toLowerCase();
   const titleKey = (input.title || "").trim().toLowerCase();
   const movieKey = input.movieId || "";
@@ -306,6 +371,12 @@ async function runDownload(id: string) {
           totalBytes: total,
           ...(speed > 0 ? { speedBps: speed } : {}),
         });
+        // Every ~1.5MB refresh playable partial blob (watch while downloading)
+        if (received > 0 && received % (1_500_000) < (value?.length || 0) + 1) {
+          rebuildPlayableFromChunks(id, item.fileName);
+        } else if (received > 256_000 && !blobUrls.has(id)) {
+          rebuildPlayableFromChunks(id, item.fileName);
+        }
       }
     }
 
@@ -402,4 +473,12 @@ export function findGuestDownload(opts: {
     if (opts.sourceUrl && d.sourceUrl === opts.sourceUrl) return true;
     return false;
   });
+}
+
+
+// Browser: restore offline videos after load
+if (typeof window !== "undefined") {
+  void rehydrateGuestDownloadsFromIdb();
+  window.addEventListener("online", () => listeners.forEach((fn) => fn()));
+  window.addEventListener("offline", () => listeners.forEach((fn) => fn()));
 }

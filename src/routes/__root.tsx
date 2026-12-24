@@ -18,6 +18,7 @@ import { AuthProvider } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { FloatingUploadDock } from "@/components/upload/FloatingUploadDock";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
+import { OfflineProvider } from "@/components/offline/OfflineProvider";
 import { UploadManagerProvider } from "@/lib/upload-manager";
 
 function NotFoundComponent() {
@@ -153,7 +154,8 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
+      <OfflineProvider>
+            <AuthProvider>
         <UploadManagerProvider>
           {splash && (
             <SplashScreen
@@ -195,6 +197,7 @@ function RootComponent() {
           />
         </UploadManagerProvider>
       </AuthProvider>
+            </OfflineProvider>
     </QueryClientProvider>
   );
 }

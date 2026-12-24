@@ -14,8 +14,12 @@ import {
   pauseGuestDownload,
   resumeGuestDownload,
   getGuestBlobUrl,
+  getPlayableGuestUrl,
   type GuestDownload,
 } from "@/lib/guest-downloads";
+import { isBrowserOffline } from "@/components/offline/OfflineProvider";
+import { toast } from "sonner";
+import { useAllMovies } from "@/lib/movies";
 
 function formatBytes(n: number) {
   if (!n) return "0 B";
@@ -27,6 +31,38 @@ function formatBytes(n: number) {
 function formatSpeed(bps: number) {
   return `${formatBytes(bps)}/s`;
 }
+
+/** Play local/partial blob offline-first; fall back to network source only when online. */
+async function playGuestItem(item: GuestDownload, readyIds: string[]) {
+  const url = await getPlayableGuestUrl(item.id);
+  const offline = isBrowserOffline();
+  if (url) {
+    const params = new URLSearchParams({
+      url,
+      title: item.title,
+      guestId: item.id,
+    });
+    if (item.progress > 0 && item.progress < 100) {
+      params.set("partial", String(item.progress));
+    }
+    const playlist = readyIds.filter(Boolean).join(",");
+    if (playlist) params.set("playlist", playlist);
+    window.location.href = `/watch/play?${params.toString()}`;
+    return;
+  }
+  if (offline) {
+    toast.error("This file is not available offline yet. Let more of it download while online.");
+    return;
+  }
+  // Online fallback: stream original source
+  if (item.movieId) {
+    const q = new URLSearchParams({ url: item.sourceUrl });
+    window.location.href = `/watch/${item.movieId}?${q.toString()}`;
+  } else {
+    window.location.href = `/watch/play?url=${encodeURIComponent(item.sourceUrl)}&title=${encodeURIComponent(item.title)}`;
+  }
+}
+
 
 /** Keep one entry per title+quality — prefer ready > downloading > others */
 function dedupeDownloads(items: GuestDownload[]): GuestDownload[] {
@@ -43,8 +79,6 @@ function dedupeDownloads(items: GuestDownload[]): GuestDownload[] {
   );
 }
 
-import { useAllMovies } from "@/lib/movies";
-import { toast } from "sonner";
 
 type Search = {
   start?: string;
@@ -318,6 +352,7 @@ function DownloadCard({
       ? Math.max(0, (item.totalBytes - item.downloadedBytes) / item.speedBps)
       : null;
   const active = item.status === "downloading" || item.status === "queued" || item.status === "paused";
+  const readyList = listGuestDownloads().filter((d) => d.status === "ready").map((d) => d.id);
 
   return (
     <div className="relative rounded-xl sm:rounded-2xl border border-white/10 bg-white/[0.04] p-2 sm:p-3 flex gap-2 sm:gap-3">
@@ -331,15 +366,7 @@ function DownloadCard({
           className="absolute inset-0 grid place-items-center bg-black/35"
           onClick={() => {
             const ready = listGuestDownloads().filter((d) => d.status === "ready");
-            const playlist = ready.map((d) => d.id).join(",");
-            const params = new URLSearchParams();
-            const blob = getGuestBlobUrl(item.id);
-            if (blob) params.set("blob", item.id);
-            else params.set("url", item.sourceUrl);
-            params.set("title", item.title);
-            if (playlist) params.set("playlist", playlist);
-            if (item.movieId) window.location.href = `/watch/${item.movieId}?${params.toString()}`;
-            else window.location.href = `/watch/play?${params.toString()}`;
+            void playGuestItem(item, readyList);
           }}
         >
           <span className="size-9 rounded-full bg-black/55 border border-white/30 grid place-items-center text-white">
@@ -462,14 +489,9 @@ function DownloadCard({
             ) : null}
             <MenuItem
               icon={<Play className="size-4 text-primary" />}
-              label="Play While Downloading"
+              label={item.status === "ready" ? "Play offline" : "Play downloaded portion"}
               onClick={() => {
-                if (item.movieId) {
-                  const q = new URLSearchParams({ url: item.sourceUrl });
-                  window.location.href = `/watch/${item.movieId}?${q.toString()}`;
-                } else {
-                  window.location.href = `/watch/play?url=${encodeURIComponent(item.sourceUrl)}&title=${encodeURIComponent(item.title)}`;
-                }
+                void playGuestItem(item, readyList);
                 onCloseMenu();
               }}
             />

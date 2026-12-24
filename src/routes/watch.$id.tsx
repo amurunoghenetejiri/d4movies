@@ -4,7 +4,7 @@ import { CustomVideoPlayer } from "@/components/player/CustomVideoPlayer";
 import { useAllMovies, useMovieBySlug } from "@/lib/movies";
 import { useMovieSources } from "@/lib/movie-sources";
 import { MovieRow } from "@/components/movies/MovieRow";
-import { getGuestBlobUrl, listGuestDownloads } from "@/lib/guest-downloads";
+import { getGuestBlobUrl, getPlayableGuestUrl, listGuestDownloads } from "@/lib/guest-downloads";
 import { useMemo, useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -28,13 +28,26 @@ function WatchPage() {
   const directUrl = search?.get("url") || "";
   const qualityQ = search?.get("q") || "";
   const titleQ = search?.get("title") || "";
-  const blobId = search?.get("blob") || "";
+  const blobId = search?.get("blob") || search?.get("guestId") || "";
   const playlistIds = (search?.get("playlist") || "").split(",").filter(Boolean);
+  const partialPct = search?.get("partial") || "";
 
   const [blobUrl, setBlobUrl] = useState<string>("");
   useEffect(() => {
-    if (blobId) setBlobUrl(getGuestBlobUrl(blobId) || "");
-  }, [blobId]);
+    let cancelled = false;
+    (async () => {
+      if (blobId) {
+        const u = (await getPlayableGuestUrl(blobId)) || getGuestBlobUrl(blobId) || "";
+        if (!cancelled) setBlobUrl(u);
+        return;
+      }
+      // directUrl may already be a blob: URL from Downloads
+      if (directUrl.startsWith("blob:")) {
+        if (!cancelled) setBlobUrl(directUrl);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [blobId, directUrl]);
 
   const playUrl = useMemo(() => {
     if (blobUrl) return blobUrl;
@@ -124,7 +137,7 @@ function WatchPage() {
         sticky={false}
         src={stream || ""}
         poster={m?.backdrop || m?.poster || downloaded.find((d) => d.id === blobId)?.poster}
-        title={m?.title || titleQ || "Movie"}
+        title={`${m?.title || titleQ || "Movie"}${partialPct ? ` · ${partialPct}% available` : ""}`}
         episodeLabel={
           episodes.length && epIndex >= 0
             ? (() => {
