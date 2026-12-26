@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, Download, Play, Share2, Star, PlayCircle,
   ThumbsUp, ThumbsDown, Flag, Trash2, Send, X,
-  ListPlus, FolderDown, ChevronRight, Clapperboard,
 } from "lucide-react";
 import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
@@ -363,194 +362,106 @@ function MovieWatchLayout({
         }}
       />
 
-      <div className="px-3 pt-2.5 max-w-5xl mx-auto w-full">
-        {/* MovieBox-style title row */}
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-[17px] sm:text-xl font-bold leading-snug flex-1 text-white">
-            {m.title}
+      <div className="px-3 pt-3 max-w-5xl mx-auto w-full">
+        <div className="flex items-start justify-between gap-2">
+          <h1 className="text-lg font-bold leading-snug flex-1">
+            <span className="text-gradient-emerald">{m.title}</span>
           </h1>
           <button
             type="button"
             onClick={() => setShowInfo((v) => !v)}
-            className="shrink-0 inline-flex items-center gap-0.5 text-[13px] text-white/70 font-medium"
+            className="shrink-0 text-xs text-primary font-medium px-2.5 py-1 rounded-full glass"
           >
-            Info <ChevronRight className={`size-4 transition-transform ${showInfo ? "rotate-90" : ""}`} />
+            Info {showInfo ? "▴" : "›"}
           </button>
         </div>
-
-        {/* Meta chips — rating · year · country · genre · seasons */}
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-white/55">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
           {m.rating > 0 && (
-            <span className="inline-flex items-center gap-0.5 text-amber-400">
-              <Star className="size-3 fill-amber-400" /> {Number(m.rating).toFixed(1)}
+            <span className="inline-flex items-center gap-0.5 text-foreground">
+              <Star className="size-3 fill-gold text-gold" /> {m.rating}
             </span>
           )}
-          {m.year && (
-            <>
-              <span className="text-white/25">|</span>
-              <span>{m.year}</span>
-            </>
-          )}
-          {m.country && (
-            <>
-              <span className="text-white/25">|</span>
-              <span>{m.country}</span>
-            </>
-          )}
-          {m.genres[0] && (
-            <>
-              <span className="text-white/25">|</span>
-              <span>{m.genres[0]}</span>
-            </>
-          )}
+          <span>{m.year}</span>
+          {m.country && <span>| {m.country}</span>}
+          {m.genres[0] && <span>| {m.genres[0]}</span>}
           {isSeries && seasons.length > 0 && (
-            <>
-              <span className="text-white/25">|</span>
-              <span>
-                {seasons.length} season{seasons.length > 1 ? "s" : ""}
-              </span>
-            </>
+            <span>
+              | {seasons.length} season{seasons.length > 1 ? "s" : ""}
+            </span>
           )}
         </div>
 
         {showInfo && (
-          <p className="mt-2 text-xs text-white/60 leading-relaxed">{m.description}</p>
+          <p className="mt-2 text-xs text-muted-foreground leading-relaxed">{m.description}</p>
         )}
 
-        {/* MovieBox action pills */}
-        <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                const key = "d4_my_list";
-                const raw = localStorage.getItem(key);
-                const list: string[] = raw ? JSON.parse(raw) : [];
-                if (list.includes(m.id)) {
-                  localStorage.setItem(key, JSON.stringify(list.filter((x) => x !== m.id)));
-                  toast.message("Removed from list");
-                } else {
-                  localStorage.setItem(key, JSON.stringify([m.id, ...list].slice(0, 200)));
-                  toast.success("Added to list");
-                }
-              } catch {
-                toast.error("Could not update list");
-              }
-            }}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3.5 h-9 text-xs font-medium text-white border border-white/10"
-          >
-            <ListPlus className="size-3.5 opacity-90" /> Add to list
-          </button>
-          <button
-            type="button"
-            onClick={share}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3.5 h-9 text-xs font-medium text-white border border-white/10"
-          >
-            <Share2 className="size-3.5 opacity-90" /> Share
-          </button>
-          <button
-            type="button"
+        <div className="mt-3 flex flex-wrap gap-2">
+          {m.trailerUrl && (
+            <Button size="sm" variant="secondary" className="rounded-full h-8 text-xs" onClick={() => setShowTrailer(true)}>
+              <PlayCircle className="size-3.5" /> Trailer
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" className="rounded-full h-8 text-xs" onClick={share}>
+            <Share2 className="size-3.5" /> Share
+          </Button>
+          <Button
+            size="sm"
+            className={`rounded-full h-8 text-xs ${existingDl?.status === "ready" ? "bg-white/10 text-primary border border-primary/40" : "glow-emerald"}`}
             onClick={download}
-            className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 h-9 text-xs font-medium border ${
-              existingDl?.status === "ready"
-                ? "bg-primary/20 text-primary border-primary/40"
-                : "bg-white/10 hover:bg-white/15 text-white border-white/10"
-            }`}
           >
-            <Download className="size-3.5 opacity-90" />
+            <Download className="size-3.5" />
             {existingDl?.status === "ready"
               ? "Downloaded"
               : existingDl?.status === "downloading" || existingDl?.status === "queued"
                 ? "Downloading…"
                 : existingDl?.status === "paused" || existingDl?.status === "error"
-                  ? "Resume"
+                  ? "Resume download"
                   : "Download"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              window.location.assign("/downloads");
-            }}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3.5 h-9 text-xs font-medium text-white border border-white/10"
-          >
-            <FolderDown className="size-3.5 opacity-90" /> View downloads
-          </button>
-          {m.trailerUrl && (
-            <button
-              type="button"
-              onClick={() => setShowTrailer(true)}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3.5 h-9 text-xs font-medium text-white border border-white/10"
-            >
-              <PlayCircle className="size-3.5 opacity-90" /> Trailer
-            </button>
-          )}
+          </Button>
         </div>
 
-        {/* Resources / episodes — MovieBox style */}
-        {sources.length > 0 && (
-          <div className="mt-5">
-            <div className="flex items-center gap-2 mb-2.5">
-              <h2 className="text-[15px] font-bold text-white">Resources</h2>
-              <span className="text-[11px] text-white/40">Your uploaded sources</span>
-            </div>
-            <div className="flex flex-wrap gap-2 mb-3">
-              <span className="inline-flex items-center rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-white/80">
-                {activeSource?.quality || m.quality || "HD"}
-              </span>
-              {isSeries && (
-                <select
-                  className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-white/90 outline-none"
-                  value={season === "all" ? "all" : String(season)}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setSeason(v === "all" ? "all" : Number(v));
-                  }}
-                >
-                  <option value="all">All seasons</option>
-                  {seasons.map((s) => (
-                    <option key={s} value={s}>
-                      Season {String(s).padStart(2, "0")}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-              {isSeries && (
+        {isSeries && sources.length > 0 && (
+          <div className="mt-4">
+            <div className="text-xs font-semibold mb-2">Episodes</div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setSeason("all")}
+                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  season === "all" ? "bg-primary text-primary-foreground" : "glass"
+                }`}
+              >
+                All
+              </button>
+              {seasons.map((s) => (
                 <button
+                  key={s}
                   type="button"
-                  onClick={() => setSeason("all")}
-                  className={`shrink-0 size-11 rounded-lg text-xs font-semibold grid place-items-center ${
-                    season === "all" ? "bg-gradient-to-br from-primary to-emerald-700 text-white" : "bg-white/10 text-white/80"
+                  onClick={() => setSeason(s)}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                    season === s ? "bg-primary text-primary-foreground" : "glass"
                   }`}
                 >
-                  All
+                  {String(s).padStart(2, "0")}
                 </button>
-              )}
-              {(isSeries ? episodes : sources).map((ep, i) => {
-                const active = playUrl === ep.url;
-                const label =
-                  ep.episode != null
-                    ? String(ep.episode).padStart(2, "0")
-                    : ep.quality || String(i + 1).padStart(2, "0");
-                return (
-                  <button
-                    key={ep.id || `${ep.url}-${i}`}
-                    type="button"
-                    onClick={() => {
-                      setActiveUrl(ep.url);
-                      toast.message(ep.label || ep.quality || "Playing");
-                    }}
-                    className={`shrink-0 min-w-11 h-11 px-2.5 rounded-lg text-xs font-semibold grid place-items-center ${
-                      active
-                        ? "bg-gradient-to-br from-primary to-emerald-700 text-white shadow-lg shadow-primary/25"
-                        : "bg-white/10 text-white/80 hover:bg-white/15"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+              {episodes.map((ep) => (
+                <button
+                  key={ep.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveUrl(ep.url);
+                    toast.message(ep.label || ep.quality);
+                  }}
+                  className={`shrink-0 rounded-lg px-3 py-2 text-xs min-w-[3.25rem] text-center ${
+                    playUrl === ep.url ? "bg-primary text-primary-foreground" : "glass hover:bg-white/10"
+                  }`}
+                >
+                  {ep.episode != null ? String(ep.episode).padStart(2, "0") : ep.quality}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -558,16 +469,18 @@ function MovieWatchLayout({
         <CastSection m={m} />
       </div>
 
-      <div className="mt-5 px-3 space-y-5 pb-4">
+            <div className="mt-5 px-3 space-y-5">
         <TmdbRow
-          title="For you"
-          subtitle={m.genres[0] ? `${m.genres[0]} picks` : "More like this"}
-          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(0, 16)}
+          title="More like this"
+          subtitle={m.genres[0] ? `${m.genres[0]} picks` : undefined}
+          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(0, 10)}
           loading={genreFeed.isLoading}
         />
+        {/* Same card size as More like this */}
         <TmdbRow
           title="You may also like"
-          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(16, 32)}
+          subtitle="More picks for you"
+          items={(genreFeed.data ?? []).filter((it) => it.id !== m.tmdbId).slice(10, 24)}
           loading={genreFeed.isLoading}
         />
       </div>
