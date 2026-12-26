@@ -10,7 +10,17 @@ import { useAuth } from "@/hooks/use-auth";
 import {
   Users, Film, Eye, Database, Flag, Star, Pin, EyeOff,
   Trash2, Shield, ShieldOff, Search, TrendingUp, HardDrive, Play, Pencil,
+  Globe, Plus, Link2, Loader2,
 } from "lucide-react";
+import {
+  listAdminSources,
+  addAdminSource,
+  removeAdminSource,
+  toggleAdminSource,
+  searchAdminSourcesFirst,
+  type AdminSource,
+  type SourceHit,
+} from "@/lib/admin-sources";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin")({
@@ -24,7 +34,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type Tab = "overview" | "movies" | "users" | "reports";
+type Tab = "overview" | "movies" | "sources" | "users" | "reports";
 
 function AdminPage() {
   const { isAdmin, loading, user } = useAuth();
@@ -44,6 +54,7 @@ function AdminPage() {
   const tabs: { id: Tab; label: string; icon: any }[] = [
     { id: "overview", label: "Overview", icon: TrendingUp },
     { id: "movies", label: "Movies", icon: Film },
+    { id: "sources", label: "Sources", icon: Globe },
     { id: "users", label: "Users", icon: Users },
     { id: "reports", label: "Reports", icon: Flag },
   ];
@@ -78,6 +89,7 @@ function AdminPage() {
 
         {tab === "overview" && <Overview />}
         {tab === "movies" && <MoviesAdmin />}
+        {tab === "sources" && <SourcesAdmin />}
         {tab === "users" && <UsersAdmin />}
         {tab === "reports" && <ReportsAdmin />}
       </div>
@@ -586,3 +598,174 @@ function ReportsAdmin() {
 }
 
 // ---------- Rewards ----------
+
+
+// ---------- Sources (multi-site search, first wins) ----------
+function SourcesAdmin() {
+  const [sources, setSources] = useState<AdminSource[]>([]);
+  const [name, setName] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [searchPath, setSearchPath] = useState("");
+  const [q, setQ] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [hits, setHits] = useState<SourceHit[]>([]);
+  const [winner, setWinner] = useState<string>("");
+  const [errs, setErrs] = useState<{ source: string; error: string }[]>([]);
+
+  const refresh = () => setSources(listAdminSources());
+  useEffect(() => { refresh(); }, []);
+
+  const onAdd = () => {
+    if (!baseUrl.trim()) {
+      toast.error("Enter a source URL (e.g. https://ailko.pe)");
+      return;
+    }
+    try {
+      addAdminSource({ name: name || baseUrl, baseUrl, searchPath: searchPath || undefined });
+      setName("");
+      setBaseUrl("");
+      setSearchPath("");
+      refresh();
+      toast.success("Source added");
+    } catch (e: any) {
+      toast.error(e?.message || "Could not add source");
+    }
+  };
+
+  const onSearch = async () => {
+    if (!q.trim()) {
+      toast.error("Type a movie title to search");
+      return;
+    }
+    setSearching(true);
+    setHits([]);
+    setWinner("");
+    setErrs([]);
+    try {
+      const res = await searchAdminSourcesFirst(q.trim());
+      setHits(res.hits);
+      setWinner(res.winner?.name || "");
+      setErrs(res.errors);
+      if (res.hits.length) toast.success(`Results from ${res.winner?.name || "source"}`);
+      else toast.error("No results from any source");
+    } catch (e: any) {
+      toast.error(e?.message || "Search failed");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Globe className="size-4 text-primary" />
+          <h3 className="font-semibold text-sm sm:text-base">Movie sources</h3>
+        </div>
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Add sites to pull titles, posters and page links from. When you search, all enabled sources are queried and the <b>first</b> that returns results is used.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Input placeholder="Display name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input placeholder="https://ailko.pe" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+          <Input
+            className="sm:col-span-2"
+            placeholder="Optional search path e.g. /?s={q} or /search?q={q}"
+            value={searchPath}
+            onChange={(e) => setSearchPath(e.target.value)}
+          />
+        </div>
+        <Button onClick={onAdd} className="rounded-full gap-1.5">
+          <Plus className="size-4" /> Add source
+        </Button>
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Saved sources</h4>
+        {sources.length === 0 && (
+          <p className="text-sm text-muted-foreground py-4 text-center">No sources yet — add one above.</p>
+        )}
+        <ul className="divide-y divide-white/5">
+          {sources.map((s) => (
+            <li key={s.id} className="flex items-center gap-3 py-2.5">
+              <button
+                type="button"
+                onClick={() => { toggleAdminSource(s.id, !s.enabled); refresh(); }}
+                className={`size-2.5 rounded-full shrink-0 ${s.enabled ? "bg-primary" : "bg-white/20"}`}
+                title={s.enabled ? "Enabled" : "Disabled"}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium truncate">{s.name}</div>
+                <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
+                  <Link2 className="size-3 shrink-0" /> {s.baseUrl}
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-red-400 hover:text-red-300"
+                onClick={() => { removeAdminSource(s.id); refresh(); }}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 space-y-3">
+        <h3 className="font-semibold text-sm sm:text-base flex items-center gap-2">
+          <Search className="size-4 text-primary" /> Search sources
+        </h3>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <Input
+            placeholder="Movie title e.g. Spider-Man"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void onSearch()}
+            className="flex-1"
+          />
+          <Button onClick={() => void onSearch()} disabled={searching} className="rounded-full shrink-0">
+            {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+            {searching ? " Searching…" : " Search"}
+          </Button>
+        </div>
+        {winner && (
+          <p className="text-xs text-primary">First response from <b>{winner}</b></p>
+        )}
+        {errs.length > 0 && !hits.length && (
+          <div className="text-[11px] text-muted-foreground space-y-0.5">
+            {errs.map((e, i) => (
+              <div key={i}>{e.source}: {e.error}</div>
+            ))}
+          </div>
+        )}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-1">
+          {hits.map((h, i) => (
+            <a
+              key={`${h.url}-${i}`}
+              href={h.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group rounded-xl border border-white/10 overflow-hidden bg-black/30 hover:border-primary/40 transition-colors"
+            >
+              <div className="aspect-[2/3] bg-muted relative">
+                {h.poster ? (
+                  <img src={h.poster} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+                ) : (
+                  <div className="absolute inset-0 grid place-items-center text-muted-foreground text-xs">No poster</div>
+                )}
+              </div>
+              <div className="p-2">
+                <div className="text-xs font-semibold line-clamp-2 group-hover:text-primary">{h.title}</div>
+                <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                  {h.year ? `${h.year} · ` : ""}{h.sourceName}
+                </div>
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

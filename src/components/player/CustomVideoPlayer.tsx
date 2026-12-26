@@ -590,20 +590,23 @@ export function CustomVideoPlayer({
         </div>
       )}
       {showVol && (
-        <div className="pointer-events-none absolute right-4 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-2.5 py-3 backdrop-blur-md">
-          {muted || volume === 0 ? <VolumeX className="size-4 text-white" /> : <Volume2 className="size-4 text-white" />}
-          <div className="h-28 w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end">
-            <div className="w-full rounded-full" style={{ height: `${volPct}%`, background: GRAD_V }} />
+        <div className="pointer-events-none absolute right-2 sm:right-3 md:right-5 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 sm:gap-1.5 rounded-full border border-white/15 bg-black/70 px-1.5 sm:px-2.5 py-2 sm:py-3 backdrop-blur-md shadow-lg max-h-[55%] sm:max-h-[70%]">
+          {muted || volume === 0 ? <VolumeX className="size-3.5 sm:size-4 text-white shrink-0" /> : <Volume2 className="size-3.5 sm:size-4 text-white shrink-0" />}
+          <div className="h-16 sm:h-24 md:h-28 w-1.5 sm:w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end shrink-0">
+            <div className="w-full rounded-full transition-[height] duration-75" style={{ height: `${volPct}%`, background: GRAD_V }} />
           </div>
-          <span className="text-[10px] font-semibold text-white">{volLabel}</span>
+          <span className="text-[9px] sm:text-[10px] font-semibold text-white tabular-nums leading-none">{volLabel}</span>
         </div>
       )}
       {showBright && (
-        <div className="pointer-events-none absolute left-4 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-2.5 py-3 backdrop-blur-md">
-          <Sun className="size-4 text-white" />
-          <div className="h-28 w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end">
-            <div className="w-full rounded-full" style={{ height: `${Math.round(((brightness - 0.3) / 1.2) * 100)}%`, background: GRAD_V }} />
+        <div className="pointer-events-none absolute left-2 sm:left-3 md:left-5 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 sm:gap-1.5 rounded-full border border-white/15 bg-black/70 px-1.5 sm:px-2.5 py-2 sm:py-3 backdrop-blur-md shadow-lg max-h-[55%] sm:max-h-[70%]">
+          <Sun className="size-3.5 sm:size-4 text-white shrink-0" />
+          <div className="h-16 sm:h-24 md:h-28 w-1.5 sm:w-2 rounded-full bg-white/15 overflow-hidden flex flex-col justify-end shrink-0">
+            <div className="w-full rounded-full transition-[height] duration-75" style={{ height: `${Math.round(((brightness - 0.3) / 1.2) * 100)}%`, background: GRAD_V }} />
           </div>
+          <span className="text-[9px] sm:text-[10px] font-semibold text-white tabular-nums leading-none">
+            {Math.round(((brightness - 0.3) / 1.2) * 100)}%
+          </span>
         </div>
       )}
       {locked && (

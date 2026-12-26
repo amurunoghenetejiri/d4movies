@@ -48,6 +48,7 @@ import { Route as TvSeriesRouteImport } from './routes/tv-series'
 import { Route as UploadRouteImport } from './routes/upload'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as ApiMovieDownloadRouteImport } from './routes/api/movie-download'
+import { Route as ApiSourceSearchRouteImport } from './routes/api/source-search'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as CategorySlugRouteImport } from './routes/category.$slug'
@@ -257,6 +258,11 @@ const ApiMovieDownloadRoute = ApiMovieDownloadRouteImport.update({
   path: '/api/movie-download',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSourceSearchRoute = ApiSourceSearchRouteImport.update({
+  id: '/api/source-search',
+  path: '/api/source-search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiYoutubeRoute = ApiYoutubeRouteImport.update({
   id: '/api/youtube',
   path: '/api/youtube',
@@ -363,6 +369,7 @@ export interface FileRoutesByFullPath {
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/category/$slug': typeof CategorySlugRoute
@@ -417,6 +424,7 @@ export interface FileRoutesByTo {
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/category/$slug': typeof CategorySlugRoute
@@ -472,6 +480,7 @@ export interface FileRoutesById {
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/category/$slug': typeof CategorySlugRoute
@@ -528,6 +537,7 @@ export interface FileRouteTypes {
     | '/upload'
     | '/watchlist'
     | '/api/movie-download'
+    | '/api/source-search'
     | '/api/youtube'
     | '/auth/callback'
     | '/category/$slug'
@@ -582,6 +592,7 @@ export interface FileRouteTypes {
     | '/upload'
     | '/watchlist'
     | '/api/movie-download'
+    | '/api/source-search'
     | '/api/youtube'
     | '/auth/callback'
     | '/category/$slug'
@@ -636,6 +647,7 @@ export interface FileRouteTypes {
     | '/upload'
     | '/watchlist'
     | '/api/movie-download'
+    | '/api/source-search'
     | '/api/youtube'
     | '/auth/callback'
     | '/category/$slug'
@@ -691,6 +703,7 @@ export interface RootRouteChildren {
   UploadRoute: typeof UploadRoute
   WatchlistRoute: typeof WatchlistRoute
   ApiMovieDownloadRoute: typeof ApiMovieDownloadRoute
+  ApiSourceSearchRoute: typeof ApiSourceSearchRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   CategorySlugRoute: typeof CategorySlugRoute
@@ -980,6 +993,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMovieDownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/source-search': {
+      id: '/api/source-search'
+      path: '/api/source-search'
+      fullPath: '/api/source-search'
+      preLoaderRoute: typeof ApiSourceSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/youtube': {
       id: '/api/youtube'
       path: '/api/youtube'
@@ -1125,6 +1145,7 @@ const rootRouteChildren: RootRouteChildren = {
   UploadRoute: UploadRoute,
   WatchlistRoute: WatchlistRoute,
   ApiMovieDownloadRoute: ApiMovieDownloadRoute,
+  ApiSourceSearchRoute: ApiSourceSearchRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   CategorySlugRoute: CategorySlugRoute,

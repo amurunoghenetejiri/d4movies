@@ -7,7 +7,7 @@ type Props = {
 
 /** Brand mark — served from compressed /logo.png (~165KB). */
 export function Logo({ size = 48, withText = false, className = "", glow = false }: Props) {
-  const px = Math.min(Math.max(size, 24), 160);
+  const px = Math.min(Math.max(size, 24), 280);
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <img
