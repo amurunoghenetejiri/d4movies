@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { Logo } from "./Logo";
 
 /**
- * Splash: large responsive logo centered; title + tagline smaller underneath.
+ * Splash: oversized centered logo (responsive); title + tagline small underneath.
  */
 export function SplashScreen({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    const outT = window.setTimeout(() => setLeaving(true), 2600);
-    const doneT = window.setTimeout(onDone, 3100);
+    const outT = window.setTimeout(() => setLeaving(true), 2700);
+    const doneT = window.setTimeout(onDone, 3200);
     return () => {
       window.clearTimeout(outT);
       window.clearTimeout(doneT);
@@ -23,70 +23,70 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       }`}
       style={{
         background:
-          "radial-gradient(ellipse at 50% 40%, #0a1f14 0%, #050707 55%, #000 100%)",
+          "radial-gradient(ellipse at 50% 38%, #0c2418 0%, #050707 52%, #000 100%)",
       }}
     >
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="pointer-events-none absolute inset-0">
         <div
-          className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-55"
+          className="absolute left-1/2 top-[36%] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
-            width: "min(92vw, 520px)",
-            height: "min(92vw, 520px)",
-            background: "radial-gradient(circle, rgba(0,200,83,0.32) 0%, transparent 68%)",
-            filter: "blur(48px)",
+            width: "min(95vw, 560px)",
+            height: "min(95vw, 560px)",
+            background: "radial-gradient(circle, rgba(0,230,100,0.28) 0%, transparent 70%)",
+            filter: "blur(56px)",
           }}
         />
       </div>
 
       <div
-        className="relative z-10 flex w-full max-w-lg flex-col items-center px-5 text-center"
+        className="relative z-10 flex w-full flex-col items-center px-4 text-center"
         style={{ animation: "splashIn .55s ease-out both" }}
       >
-        {/* Large centered brand mark — scales with viewport */}
+        {/* Dominant centered icon */}
         <div
-          className="flex items-center justify-center"
+          className="flex items-center justify-center drop-shadow-[0_0_40px_rgba(0,200,83,0.35)]"
           style={{
-            width: "min(58vw, 220px)",
-            height: "min(58vw, 220px)",
+            width: "min(72vw, 280px)",
+            height: "min(72vw, 280px)",
           }}
         >
           <Logo
-            size={220}
+            size={280}
             glow
-            className="!w-full !h-full [&_img]:!w-full [&_img]:!h-full [&_img]:!max-w-full"
+            className="!w-full !h-full [&_img]:!w-full [&_img]:!h-full [&_img]:!max-w-full [&_img]:rounded-2xl"
           />
         </div>
 
-        {/* Smaller text block under the icon */}
-        <div className="mt-4 sm:mt-5 space-y-1.5">
-          <div className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight leading-none">
+        {/* Compact copy under icon */}
+        <div className="mt-3 sm:mt-4 space-y-1">
+          <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight leading-none">
             <span className="text-gradient-emerald">D4</span>
             <span className="text-gradient-gold">MOVIES</span>
-          </div>
-          <p className="text-[9px] sm:text-[10px] tracking-[0.35em] uppercase text-foreground/55">
+          </h1>
+          <p className="text-[8px] sm:text-[9px] tracking-[0.32em] uppercase text-white/50">
             Stream · Discover · Enjoy
           </p>
-          <p className="text-[9px] sm:text-[10px] tracking-[0.28em] uppercase text-foreground/40">
-            Powered by <span className="text-gradient-emerald font-semibold">D4TECH</span>
+          <p className="text-[8px] sm:text-[9px] tracking-[0.22em] uppercase text-white/35">
+            Powered by <span className="text-emerald-400/90 font-semibold">D4TECH</span>
           </p>
         </div>
 
-        <div className="mt-6 sm:mt-8 relative h-1 w-28 sm:w-36 overflow-hidden rounded-full bg-white/10">
+        <div className="mt-5 sm:mt-6 relative h-0.5 sm:h-1 w-24 sm:w-32 overflow-hidden rounded-full bg-white/10">
           <div
-            className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-gradient-to-r from-primary to-gold"
-            style={{ animation: "splashBar 1.15s ease-in-out infinite" }}
+            className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-gradient-to-r from-primary to-amber-300"
+            style={{ animation: "splashBar 1.1s ease-in-out infinite" }}
           />
         </div>
       </div>
 
       <style>{`
         @keyframes splashIn {
-          from { opacity: 0; transform: scale(0.9); }
+          from { opacity: 0; transform: scale(0.88); }
           to { opacity: 1; transform: scale(1); }
         }
         @keyframes splashBar {
-          0% { transform: translateX(-120%); }
-          100% { transform: translateX(320%); }
+          0% { transform: translateX(-130%); }
+          100% { transform: translateX(340%); }
         }
       `}</style>
     </div>
