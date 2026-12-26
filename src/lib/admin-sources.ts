@@ -17,6 +17,8 @@ export type SourceHit = {
   year?: string;
   sourceId: string;
   sourceName: string;
+  overview?: string;
+  from?: string;
 };
 
 const KEY = "d4movies_admin_sources_v1";
@@ -90,14 +92,17 @@ export async function searchAdminSourcesFirst(query: string): Promise<{
         const text = await res.text().catch(() => res.statusText);
         throw new Error(text || `HTTP ${res.status}`);
       }
-      const data = (await res.json()) as { hits?: SourceHit[] };
+      const data = (await res.json()) as { hits?: SourceHit[]; errors?: string[]; mode?: string };
       const hits = (data.hits || []).map((h) => ({
         ...h,
         sourceId: src.id,
         sourceName: src.name,
       }));
-      if (!hits.length) throw new Error("No results");
-      return { hits, winner: src };
+      if (!hits.length) {
+        const detail = (data.errors || []).slice(0, 2).join("; ") || "No results";
+        throw new Error(detail);
+      }
+      return { hits, winner: src, mode: data.mode };
     })().catch((e: any) => {
       errors.push({ source: src.name, error: e?.message || "Failed" });
       throw e;

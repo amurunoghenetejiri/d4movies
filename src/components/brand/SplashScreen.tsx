@@ -66,9 +66,6 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
           <p className="text-[8px] sm:text-[9px] tracking-[0.32em] uppercase text-white/50">
             Stream · Discover · Enjoy
           </p>
-          <p className="text-[8px] sm:text-[9px] tracking-[0.22em] uppercase text-white/35">
-            Powered by <span className="text-emerald-400/90 font-semibold">D4TECH</span>
-          </p>
         </div>
 
         <div className="mt-5 sm:mt-6 relative h-0.5 sm:h-1 w-24 sm:w-32 overflow-hidden rounded-full bg-white/10">

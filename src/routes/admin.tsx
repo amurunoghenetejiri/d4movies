@@ -733,10 +733,15 @@ function SourcesAdmin() {
         {winner && (
           <p className="text-xs text-primary">First response from <b>{winner}</b></p>
         )}
-        {errs.length > 0 && !hits.length && (
-          <div className="text-[11px] text-muted-foreground space-y-0.5">
-            {errs.map((e, i) => (
-              <div key={i}>{e.source}: {e.error}</div>
+        {searching && (
+          <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary">
+            Analysing sources for “{q.trim()}”…
+          </div>
+        )}
+        {errs.length > 0 && (
+          <div className="text-[11px] text-muted-foreground space-y-0.5 max-h-20 overflow-y-auto">
+            {errs.slice(0, 3).map((e, i) => (
+              <div key={i} className="truncate">{e.source}: {e.error.replace(/[{}\[\]"]/g, " ").slice(0, 120)}</div>
             ))}
           </div>
         )}
@@ -761,6 +766,9 @@ function SourcesAdmin() {
                 <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
                   {h.year ? `${h.year} · ` : ""}{h.sourceName}
                 </div>
+                {(h as any).overview && (
+                  <p className="text-[10px] text-muted-foreground/80 mt-1 line-clamp-2">{(h as any).overview}</p>
+                )}
               </div>
             </a>
           ))}
