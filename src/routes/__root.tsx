@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { FloatingUploadDock } from "@/components/upload/FloatingUploadDock";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { OfflineProvider } from "@/components/offline/OfflineProvider";
+import { OfflineEmptyState } from "@/components/offline/OfflineEmptyState";
 import { UploadManagerProvider } from "@/lib/upload-manager";
 
 function NotFoundComponent() {
@@ -46,16 +47,36 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
   const router = useRouter();
+  const offline =
+    (typeof navigator !== "undefined" && navigator.onLine === false) ||
+    /failed to fetch|networkerror|load failed|offline|err_internet|err_name_not_resolved/i.test(
+      String(error?.message || ""),
+    );
+
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+    if (!offline) reportLovableError(error, { boundary: "tanstack_root_error_component" });
+  }, [error, offline]);
+
+  if (offline) {
+    return (
+      <div className="min-h-screen bg-background">
+        <OfflineEmptyState
+          onRetry={() => {
+            router.invalidate();
+            reset();
+            if (typeof window !== "undefined") window.location.reload();
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight">This page didn't load</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Something went wrong</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong. You can try refreshing or head back home.
+          You can try again or go back home.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button

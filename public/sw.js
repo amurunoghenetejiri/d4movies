@@ -78,10 +78,24 @@ self.addEventListener("fetch", (event) => {
             (await caches.match("/"));
           if (cached) return cached;
           return new Response(
-            `<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>D4MOVIES Offline</title>
-            <style>body{margin:0;background:#0a0a0a;color:#eee;font-family:system-ui;min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center}a{color:#22c55e}</style></head>
-            <body><div><h1>You're offline</h1><p>Open Downloads to play saved or partially downloaded movies.</p>
-            <p><a href="/downloads">Go to Downloads</a></p></div></body></html>`,
+            `<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>No connection — D4MOVIES</title>
+            <style>
+              body{margin:0;background:#090909;color:#eee;font-family:system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center}
+              .icon{width:88px;height:88px;margin:0 auto 20px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);display:grid;place-items:center;position:relative}
+              .dot{position:absolute;top:12px;right:8px;width:10px;height:10px;border-radius:999px;background:#ef4444}
+              h1{font-size:1.35rem;margin:0 0 8px}
+              p{color:#a3a3a3;font-size:.9rem;line-height:1.5;max-width:320px;margin:0 auto 24px}
+              a{display:inline-block;margin:4px;padding:10px 18px;border-radius:999px;text-decoration:none;font-size:.875rem;font-weight:600}
+              .p{background:#00c853;color:#041}
+              .g{border:1px solid rgba(255,255,255,.15);color:#eee}
+            </style></head>
+            <body><div>
+              <div class="icon"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.5"><path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg><span class="dot"></span></div>
+              <h1>No internet connection</h1>
+              <p>Check your Wi‑Fi or mobile data. You can still open Downloads for movies saved on this device.</p>
+              <a class="p" href="/downloads">Downloads</a>
+              <a class="g" href="/">Home</a>
+            </div></body></html>`,
             { headers: { "Content-Type": "text/html; charset=utf-8" } },
           );
         }
