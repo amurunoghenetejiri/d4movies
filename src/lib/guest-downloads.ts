@@ -87,10 +87,16 @@ function safeName(title: string, url: string) {
 
 function mimeForName(fileName: string) {
   const ext = fileName.split(".").pop()?.toLowerCase();
-  if (ext === "mp4" || ext === "m4v") return "video/mp4";
   if (ext === "webm") return "video/webm";
-  if (ext === "mkv") return "video/x-matroska";
-  return "application/octet-stream";
+  // Prefer video/mp4 for in-browser playback (including partial downloads).
+  // Many hosts send .mkv names for H.264 content; browsers need mp4 mime to try decode.
+  if (ext === "mp4" || ext === "m4v" || ext === "mkv" || !ext) return "video/mp4";
+  return "video/mp4";
+}
+
+/** MIME used specifically for <video> blob playback */
+function playableMime(_fileName: string) {
+  return "video/mp4";
 }
 
 function proxyUrl(sourceUrl: string, fileName: string) {
@@ -99,6 +105,11 @@ function proxyUrl(sourceUrl: string, fileName: string) {
 }
 
 function finishWithBlob(id: string, blob: Blob, fileName: string) {
+  const typed =
+    blob.type && blob.type.startsWith("video/")
+      ? blob
+      : new Blob([blob], { type: playableMime(fileName) });
+  blob = typed;
   const url = URL.createObjectURL(blob);
   const prev = blobUrls.get(id);
   if (prev) URL.revokeObjectURL(prev);
@@ -132,13 +143,12 @@ function finishWithBlob(id: string, blob: Blob, fileName: string) {
 function rebuildPlayableFromChunks(id: string, fileName: string) {
   const chunks = chunksStore.get(id);
   if (!chunks || chunks.length === 0) return null;
-  const mime = mimeForName(fileName);
-  const blob = new Blob(chunks as BlobPart[], { type: mime });
+  // Always video/mp4 so <video> can attempt partial progressive play
+  const blob = new Blob(chunks as BlobPart[], { type: playableMime(fileName) });
   const url = URL.createObjectURL(blob);
   const prev = blobUrls.get(id);
   if (prev) URL.revokeObjectURL(prev);
   blobUrls.set(id, url);
-  // Persist partial so offline / reload can still play up to this point
   void idbPutVideo(id, blob).catch(() => undefined);
   return url;
 }
@@ -161,7 +171,12 @@ export async function getPlayableGuestUrl(id: string): Promise<string | null> {
   // Restore from IndexedDB (offline / after refresh)
   const stored = await idbGetVideo(id);
   if (stored && stored.size > 0) {
-    const url = URL.createObjectURL(stored);
+    // Normalize type for <video>
+    const playable =
+      stored.type && stored.type.startsWith("video/")
+        ? stored
+        : new Blob([stored], { type: "video/mp4" });
+    const url = URL.createObjectURL(playable);
     blobUrls.set(id, url);
     return url;
   }
@@ -373,8 +388,8 @@ async function runDownload(id: string) {
         });
         // Refresh playable partial blob often so 50% downloads can play offline
         const shouldRebuild =
-          received >= 200_000 &&
-          (!blobUrls.has(id) || received % 512_000 < (value?.length || 1));
+          received >= 100_000 &&
+          (!blobUrls.has(id) || received % 256_000 < (value?.length || 1));
         if (shouldRebuild) {
           rebuildPlayableFromChunks(id, item.fileName);
         }

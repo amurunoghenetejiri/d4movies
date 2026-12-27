@@ -41,10 +41,10 @@ function WatchPage() {
         setBlobReady(false);
         // Retry a few times — IDB rehydrate may still be running
         let u = "";
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 10; i++) {
           u = (await getPlayableGuestUrl(blobId)) || getGuestBlobUrl(blobId) || "";
           if (u) break;
-          await new Promise((r) => setTimeout(r, 200));
+          await new Promise((r) => setTimeout(r, 250));
         }
         if (!cancelled) {
           setBlobUrl(u);

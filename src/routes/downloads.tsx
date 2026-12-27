@@ -47,13 +47,21 @@ function formatEta(seconds: number) {
 /** Play local/partial blob offline-first; never put blob: URLs in the query string. */
 async function playGuestItem(item: GuestDownload, readyIds: string[]) {
   const offline = isBrowserOffline();
-  // Ensure partial blob is materialised before navigation
-  let url = await getPlayableGuestUrl(item.id);
-  if (!url && item.downloadedBytes >= 200_000) {
-    // Force one more rebuild attempt from IDB / memory
+  // Wait for IDB / memory blob (partial downloads must play from disk cache)
+  let url: string | null = null;
+  for (let i = 0; i < 8; i++) {
     url = await getPlayableGuestUrl(item.id);
+    if (url) break;
+    await new Promise((r) => setTimeout(r, 150));
   }
-  if (url || item.downloadedBytes >= 200_000 || item.progress >= 3) {
+
+  const hasLocalData = !!url || item.downloadedBytes >= 80_000 || item.progress >= 2;
+
+  if (hasLocalData) {
+    if (!url) {
+      toast.error("Downloaded data is still saving — wait a second and tap Play again.");
+      return;
+    }
     const params = new URLSearchParams({
       guestId: item.id,
       blob: item.id,
@@ -64,14 +72,16 @@ async function playGuestItem(item: GuestDownload, readyIds: string[]) {
     }
     const playlist = readyIds.filter(Boolean).join(",");
     if (playlist) params.set("playlist", playlist);
-    // Always use /watch/play so offline works without movie catalog
+    // Only guestId — watch page loads blob from IDB (survives offline + reload)
     window.location.href = `/watch/play?${params.toString()}`;
     return;
   }
+
   if (offline) {
-    toast.error("Need a bit more downloaded (try ~5%+) before offline play.");
+    toast.error("Need a bit more downloaded before offline play.");
     return;
   }
+  // Online only: fall back to network stream if nothing local yet
   if (item.movieId) {
     const q = new URLSearchParams({ url: item.sourceUrl });
     window.location.href = `/watch/${item.movieId}?${q.toString()}`;

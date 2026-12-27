@@ -1,7 +1,11 @@
-/* D4MOVIES offline service worker — app shell + same-origin assets */
-const CACHE = "d4movies-shell-v2";
+/* D4MOVIES offline shell — cache pages & assets while online for offline use */
+const CACHE = "d4movies-shell-v3";
 const PRECACHE = [
   "/",
+  "/downloads",
+  "/movies",
+  "/search",
+  "/settings",
   "/manifest.webmanifest",
   "/logo.png",
   "/logo-256.png",
@@ -14,7 +18,11 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE).catch(() => undefined))
+      .then((cache) =>
+        Promise.all(
+          PRECACHE.map((u) => cache.add(u).catch(() => undefined)),
+        ),
+      )
       .then(() => self.skipWaiting()),
   );
 });
@@ -34,52 +42,83 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
-  const url = new URL(req.url);
+  let url;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return;
+  }
+
+  // Only same-origin
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept large media / download API — browser handles Range
+  // Never intercept media / download APIs (Range requests, large files)
   if (
-    url.pathname.startsWith("/api/") ||
-    url.pathname.includes("movie-download") ||
+    url.pathname.startsWith("/api/movie-download") ||
+    url.pathname.startsWith("/api/source-search") ||
     /\.(mp4|mkv|webm|m3u8)(\?|$)/i.test(url.pathname)
   ) {
     return;
   }
 
-  // Navigations: network first, offline → cached shell
+  // Navigations: network first, offline → cached page or home shell
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
+      (async () => {
+        try {
+          const res = await fetch(req);
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => undefined);
           return res;
-        })
-        .catch(async () => {
-          const cached = (await caches.match(req)) || (await caches.match("/"));
+        } catch {
+          const cached =
+            (await caches.match(req)) ||
+            (await caches.match(url.pathname)) ||
+            (await caches.match("/downloads")) ||
+            (await caches.match("/"));
           if (cached) return cached;
           return new Response(
-            "<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>D4MOVIES Offline</title><style>body{margin:0;background:#0a0a0a;color:#eee;font-family:system-ui;display:grid;min-height:100vh;place-items:center;padding:24px;text-align:center}a{color:#22c55e}</style></head><body><div><h1>You are offline</h1><p>Open Downloads to play movies saved on this device.</p><p><a href=\"/downloads\">Go to Downloads</a></p></div></body></html>",
+            `<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>D4MOVIES Offline</title>
+            <style>body{margin:0;background:#0a0a0a;color:#eee;font-family:system-ui;min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center}a{color:#22c55e}</style></head>
+            <body><div><h1>You're offline</h1><p>Open Downloads to play saved or partially downloaded movies.</p>
+            <p><a href="/downloads">Go to Downloads</a></p></div></body></html>`,
             { headers: { "Content-Type": "text/html; charset=utf-8" } },
           );
-        }),
+        }
+      })(),
     );
     return;
   }
 
-  // Static assets: cache-first, then network
+  // Static assets & JS/CSS: stale-while-revalidate
   event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req)
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const hit = await cache.match(req);
+      const network = fetch(req)
         .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => undefined);
-          }
+          if (res && res.ok) cache.put(req, res.clone()).catch(() => undefined);
           return res;
         })
-        .catch(() => caches.match("/"));
-    }),
+        .catch(() => null);
+      if (hit) {
+        network.catch(() => undefined);
+        return hit;
+      }
+      const res = await network;
+      if (res) return res;
+      return (await caches.match("/")) || new Response("", { status: 503 });
+    })(),
+  );
+});
+
+// Optional: allow page to ask SW to precache routes
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || data.type !== "PRECACHE_URLS" || !Array.isArray(data.urls)) return;
+  event.waitUntil(
+    caches.open(CACHE).then((cache) =>
+      Promise.all(data.urls.map((u) => cache.add(u).catch(() => undefined))),
+    ),
   );
 });

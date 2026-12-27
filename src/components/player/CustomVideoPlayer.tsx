@@ -245,7 +245,19 @@ export function CustomVideoPlayer({
       } catch { /* ignore */ }
     };
     const onPause = () => setPlaying(false);
-    const onErr = () => setError("Could not load this stream");
+    const onErr = () => {
+      const code = v.error?.code;
+      const isBlob = (src || "").startsWith("blob:");
+      if (isBlob) {
+        setError(
+          code === 4
+            ? "This partial file can't play yet (format needs more data). Let it download further, or finish the download."
+            : "Could not play downloaded file. Try Resume download, then Play again.",
+        );
+      } else {
+        setError("Could not load this stream");
+      }
+    };
     v.addEventListener("timeupdate", onTime);
     v.addEventListener("loadedmetadata", onMeta);
     v.addEventListener("progress", onProg);
@@ -263,6 +275,23 @@ export function CustomVideoPlayer({
       v.removeEventListener("error", onErr);
     };
   }, [src, scrubbing, resumeKey]);
+
+  // Reset error + force reload whenever the stream URL changes (blob partial play)
+  useEffect(() => {
+    setError(null);
+    setBuffering(!!src);
+    const v = videoRef.current;
+    if (!v || !src) return;
+    try {
+      if (v.getAttribute("src") !== src) {
+        v.src = src;
+      }
+      v.load();
+    } catch {
+      /* ignore */
+    }
+  }, [src]);
+
   const toggleFs = async (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
     e?.preventDefault();
