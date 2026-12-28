@@ -1,10 +1,9 @@
-/** Admin-configured scrape/search sources (client-persisted). */
+/** Admin family/site sources — search for videos + direct media links. */
 
 export type AdminSource = {
   id: string;
   name: string;
   baseUrl: string;
-  /** Optional template with {q} — default tries common patterns server-side */
   searchPath?: string;
   enabled: boolean;
   createdAt: string;
@@ -13,6 +12,7 @@ export type AdminSource = {
 export type SourceHit = {
   title: string;
   url: string;
+  mediaUrl?: string;
   poster?: string;
   year?: string;
   sourceId: string;
@@ -64,7 +64,7 @@ export function toggleAdminSource(id: string, enabled: boolean) {
   write(read().map((s) => (s.id === id ? { ...s, enabled } : s)));
 }
 
-/** Race enabled sources — returns the first successful non-empty result set. */
+/** Search all enabled sources in parallel and merge hits (media first). */
 export async function searchAdminSourcesFirst(query: string): Promise<{
   hits: SourceHit[];
   winner?: AdminSource;
@@ -73,48 +73,44 @@ export async function searchAdminSourcesFirst(query: string): Promise<{
   const q = query.trim();
   if (!q) return { hits: [], errors: [] };
   const sources = read().filter((s) => s.enabled);
-  if (!sources.length) return { hits: [], errors: [{ source: "—", error: "Add at least one source first" }] };
+  if (!sources.length) return { hits: [], errors: [{ source: "—", error: "Add at least one family site first" }] };
 
   const errors: { source: string; error: string }[] = [];
-  const controllers = sources.map(() => new AbortController());
-
-  const tasks = sources.map((src, i) =>
-    (async () => {
-      const params = new URLSearchParams({
-        q,
-        base: src.baseUrl,
-        name: src.name,
-        id: src.id,
-      });
-      if (src.searchPath) params.set("path", src.searchPath);
-      const res = await fetch(`/api/source-search?${params}`, { signal: controllers[i].signal });
-      if (!res.ok) {
-        const text = await res.text().catch(() => res.statusText);
-        throw new Error(text || `HTTP ${res.status}`);
+  const settled = await Promise.all(
+    sources.map(async (src) => {
+      try {
+        const params = new URLSearchParams({ q, base: src.baseUrl, name: src.name, id: src.id });
+        if (src.searchPath) params.set("path", src.searchPath);
+        const res = await fetch(`/api/source-search?${params}`);
+        const data = (await res.json()) as { hits?: Omit<SourceHit, "sourceId" | "sourceName">[]; errors?: string[] };
+        const hits = (data.hits || []).map((h) => ({
+          ...h,
+          sourceId: src.id,
+          sourceName: src.name,
+        }));
+        if (!hits.length) {
+          errors.push({ source: src.name, error: (data.errors || []).slice(0, 2).join("; ") || "No videos found" });
+        }
+        return { src, hits };
+      } catch (e: any) {
+        errors.push({ source: src.name, error: e?.message || "Failed" });
+        return { src, hits: [] as SourceHit[] };
       }
-      const data = (await res.json()) as { hits?: SourceHit[]; errors?: string[]; mode?: string };
-      const hits = (data.hits || []).map((h) => ({
-        ...h,
-        sourceId: src.id,
-        sourceName: src.name,
-      }));
-      if (!hits.length) {
-        const detail = (data.errors || []).slice(0, 2).join("; ") || "No results";
-        throw new Error(detail);
-      }
-      return { hits, winner: src, mode: data.mode };
-    })().catch((e: any) => {
-      errors.push({ source: src.name, error: e?.message || "Failed" });
-      throw e;
     }),
   );
 
-  try {
-    const first = await Promise.any(tasks);
-    // cancel slower sources
-    controllers.forEach((c) => c.abort());
-    return { hits: first.hits, winner: first.winner, errors };
-  } catch {
-    return { hits: [], errors };
+  const merged: SourceHit[] = [];
+  const seen = new Set<string>();
+  for (const { hits } of settled) {
+    for (const h of hits) {
+      const key = (h.mediaUrl || h.url) + "|" + h.title;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(h);
+    }
   }
+  merged.sort((a, b) => (a.mediaUrl ? 0 : 1) - (b.mediaUrl ? 0 : 1));
+  const winner = settled.find((s) => s.hits.some((h) => h.mediaUrl))?.src || settled.find((s) => s.hits.length)?.src;
+
+  return { hits: merged, winner, errors };
 }

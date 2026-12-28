@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-type Hit = {
+export type SourceHit = {
   title: string;
   url: string;
+  /** Direct media file if found (.mp4, .webm, etc.) — usable for Play/Download */
+  mediaUrl?: string;
   poster?: string;
   year?: string;
   overview?: string;
-  from?: "source" | "tmdb" | "hybrid";
+  from?: "source" | "media" | "hybrid";
 };
 
 function absUrl(base: string, href: string): string | null {
@@ -30,106 +32,139 @@ function stripTags(s: string) {
     .trim();
 }
 
-function parseHits(html: string, base: string, limit = 30): Hit[] {
-  const hits: Hit[] = [];
-  const seen = new Set<string>();
+function isMediaHref(href: string) {
+  return /\.(mp4|m4v|webm|mov|ogg|mp3|m4a|mkv)(\?|#|$)/i.test(href);
+}
 
-  const ogImage =
-    html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
-    html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1];
+function isProbablyPage(href: string) {
+  if (isMediaHref(href)) return false;
+  if (/^mailto:|^tel:|^javascript:/i.test(href)) return false;
+  return true;
+}
 
-  // JSON-LD movie items
+/** Pull direct video / download URLs from HTML */
+function extractMediaUrls(html: string, base: string): string[] {
+  const found: string[] = [];
+  const push = (raw?: string | null) => {
+    if (!raw) return;
+    const full = absUrl(base, raw.trim());
+    if (!full || found.includes(full)) return;
+    if (isMediaHref(full) || /\/download\//i.test(full)) found.push(full);
+  };
+
+  // <video src> / <source src>
+  for (const m of html.matchAll(/<(?:video|source)[^>]+src=["']([^"']+)["']/gi)) push(m[1]);
+  // og:video
+  for (const m of html.matchAll(/property=["']og:video(?::url)?["'][^>]*content=["']([^"']+)["']/gi))
+    push(m[1]);
+  for (const m of html.matchAll(/content=["']([^"']+)["'][^>]*property=["']og:video(?::url)?["']/gi))
+    push(m[1]);
+  // Any href/src ending in media extension
+  for (const m of html.matchAll(/(?:href|src|data-src|data-url)=["']([^"']+\.(?:mp4|m4v|webm|mov|ogg|mkv)[^"']*)["']/gi))
+    push(m[1]);
+  // JSON-LD VideoObject
   for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const data = JSON.parse(m[1]);
       const list = Array.isArray(data) ? data : data["@graph"] ? data["@graph"] : [data];
       for (const item of list) {
-        if (!item || typeof item !== "object") continue;
-        const type = String(item["@type"] || "");
-        if (!/Movie|TVSeries|TVEpisode|CreativeWork/i.test(type) && !item.name) continue;
-        const title = String(item.name || item.headline || "").trim();
-        if (!title) continue;
-        const url = item.url ? absUrl(base, String(item.url)) : base;
-        const poster =
-          typeof item.image === "string"
-            ? item.image
-            : Array.isArray(item.image)
-              ? item.image[0]
-              : item.image?.url;
-        if (url && !seen.has(url + title)) {
-          seen.add(url + title);
-          hits.push({
-            title,
-            url,
-            poster: poster ? String(poster) : undefined,
-            year: String(item.datePublished || "").slice(0, 4) || undefined,
-            from: "source",
-          });
+        if (!item) continue;
+        const content =
+          item.contentUrl || item.embedUrl || item.url || item.encoding?.contentUrl;
+        if (typeof content === "string") push(content);
+        if (Array.isArray(item.encoding)) {
+          for (const e of item.encoding) if (e?.contentUrl) push(e.contentUrl);
         }
       }
     } catch {
-      /* ignore bad json-ld */
+      /* ignore */
     }
   }
+  return found;
+}
 
+function parseHits(html: string, base: string, query: string, limit = 40): SourceHit[] {
+  const hits: SourceHit[] = [];
+  const seen = new Set<string>();
+  const qLower = query.toLowerCase();
+
+  const pageMedia = extractMediaUrls(html, base);
+  const ogImage =
+    html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+    html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1];
+
+  // Direct media links with nearby text as title
+  for (const media of pageMedia) {
+    const name = decodeURIComponent(media.split("/").pop() || "Video")
+      .replace(/\.[a-z0-9]+$/i, "")
+      .replace(/[_\-\.]+/g, " ")
+      .trim();
+    const title = name || "Family video";
+    if (qLower && !title.toLowerCase().includes(qLower) && pageMedia.length > 3) {
+      // keep if few results overall; filter only when many files
+    }
+    const key = media;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push({
+      title,
+      url: media,
+      mediaUrl: media,
+      poster: ogImage ? absUrl(base, ogImage) || undefined : undefined,
+      from: "media",
+    });
+  }
+
+  // Anchors: pages or download links
   const linkRe = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = linkRe.exec(html)) && hits.length < limit) {
     const href = m[1];
     const inner = m[2];
     if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
-    if (/login|register|contact|about|privacy|terms|cdn-cgi|wp-admin|facebook|twitter/i.test(href)) continue;
+    if (/login|register|privacy|terms|cdn-cgi|wp-admin|facebook|twitter/i.test(href)) continue;
 
     const full = absUrl(base, href);
     if (!full || seen.has(full)) continue;
 
-    const pathScore = /info\/|movie|film|watch|title|series|tv|episode|download|play|film\//i.test(href)
-      ? 3
-      : /\d{4}/.test(href)
-        ? 1
-        : 0;
-
+    const media = isMediaHref(href) ? full : undefined;
     const img =
-      inner.match(/<img[^>]+(?:src|data-src|data-lazy-src|data-original)=["']([^"']+)["']/i)?.[1];
+      inner.match(/<img[^>]+(?:src|data-src|data-lazy-src)=["']([^"']+)["']/i)?.[1];
     const titleAttr = inner.match(/title=["']([^"']+)["']/i)?.[1];
     const alt = inner.match(/alt=["']([^"']+)["']/i)?.[1];
     let title = stripTags(titleAttr || alt || inner).slice(0, 140);
-    if (!title || title.length < 2) continue;
-    if (/home|menu|login|sign|search|facebook|twitter|instagram|subscribe/i.test(title) && pathScore === 0)
-      continue;
-    if (!img && pathScore < 2) continue;
+    if (!title || title.length < 2) {
+      if (media) title = decodeURIComponent(media.split("/").pop() || "Video").replace(/\.[a-z0-9]+$/i, " ");
+      else continue;
+    }
+    if (/home|menu|login|sign|search|subscribe/i.test(title) && !media) continue;
 
-    const year = title.match(/\b(19|20)\d{2}\b/)?.[0];
+    // Prefer query match when searching
+    if (qLower && title.toLowerCase().includes(qLower) === false && !media) {
+      if (!/video|watch|download|gallery|media|clip/i.test(href + title)) continue;
+    }
+
     seen.add(full);
     hits.push({
-      title,
+      title: title.trim(),
       url: full,
+      mediaUrl: media,
       poster: img ? absUrl(base, img) || undefined : undefined,
-      year,
-      from: "source",
+      from: media ? "media" : "source",
     });
   }
 
-  if (hits.length < 2 && ogImage) {
-    const pageTitle =
-      stripTags(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "") ||
-      stripTags(html.match(/property=["']og:title["'][^>]*content=["']([^"']+)/i)?.[1] || "");
-    if (pageTitle) {
-      hits.push({
-        title: pageTitle.slice(0, 140),
-        url: base,
-        poster: absUrl(base, ogImage) || ogImage,
-        from: "source",
-      });
-    }
-  }
+  // Sort: direct media first, then title match
+  hits.sort((a, b) => {
+    const am = a.mediaUrl ? 0 : 1;
+    const bm = b.mediaUrl ? 0 : 1;
+    if (am !== bm) return am - bm;
+    const aq = a.title.toLowerCase().includes(qLower) ? 0 : 1;
+    const bq = b.title.toLowerCase().includes(qLower) ? 0 : 1;
+    return aq - bq;
+  });
 
-  const byTitle = new Map<string, Hit>();
-  for (const h of hits) {
-    const k = h.title.toLowerCase().replace(/\s+/g, " ");
-    if (!byTitle.has(k)) byTitle.set(k, h);
-  }
-  return [...byTitle.values()].slice(0, limit);
+  return hits.slice(0, limit);
 }
 
 async function fetchHtmlDirect(url: string): Promise<string> {
@@ -139,7 +174,6 @@ async function fetchHtmlDirect(url: string): Promise<string> {
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
       Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       "Accept-Language": "en-US,en;q=0.9",
-      "Cache-Control": "no-cache",
     },
     redirect: "follow",
   });
@@ -155,16 +189,13 @@ async function fetchHtmlProxy(url: string): Promise<string> {
   let lastErr = "proxy failed";
   for (const p of proxies) {
     try {
-      const res = await fetch(p, {
-        headers: { Accept: "text/html,*/*" },
-        redirect: "follow",
-      });
+      const res = await fetch(p, { headers: { Accept: "text/html,*/*" }, redirect: "follow" });
       if (!res.ok) {
         lastErr = `proxy HTTP ${res.status}`;
         continue;
       }
       const text = await res.text();
-      if (text && text.length > 200) return text;
+      if (text && text.length > 80) return text;
       lastErr = "empty proxy body";
     } catch (e: any) {
       lastErr = e?.message || "proxy error";
@@ -181,67 +212,31 @@ async function fetchHtml(url: string): Promise<string> {
   }
 }
 
-async function tmdbSearch(q: string, apiKey: string): Promise<Hit[]> {
-  if (!apiKey) return [];
-  const url = new URL("https://api.themoviedb.org/3/search/multi");
-  url.searchParams.set("api_key", apiKey);
-  url.searchParams.set("query", q);
-  url.searchParams.set("include_adult", "false");
-  const res = await fetch(url.toString());
-  if (!res.ok) return [];
-  const data = (await res.json()) as {
-    results?: Array<{
-      id: number;
-      media_type?: string;
-      title?: string;
-      name?: string;
-      poster_path?: string | null;
-      release_date?: string;
-      first_air_date?: string;
-      overview?: string;
-    }>;
-  };
-  return (data.results || [])
-    .filter((r) => r.media_type === "movie" || r.media_type === "tv")
-    .slice(0, 20)
-    .map((r) => {
-      const title = r.title || r.name || "Untitled";
-      const year = (r.release_date || r.first_air_date || "").slice(0, 4);
+/** Fetch a detail page and try to discover a direct media URL */
+async function enrichWithMedia(hit: SourceHit, base: string): Promise<SourceHit> {
+  if (hit.mediaUrl) return hit;
+  if (!isProbablyPage(hit.url)) return hit;
+  try {
+    const html = await fetchHtml(hit.url);
+    const media = extractMediaUrls(html, base);
+    if (media[0]) {
       return {
-        title,
-        url: `https://www.themoviedb.org/${r.media_type}/${r.id}`,
-        poster: r.poster_path ? `https://image.tmdb.org/t/p/w500${r.poster_path}` : undefined,
-        year: year || undefined,
-        overview: r.overview?.slice(0, 180),
-        from: "tmdb" as const,
+        ...hit,
+        mediaUrl: media[0],
+        from: "media",
+        poster:
+          hit.poster ||
+          absUrl(
+            base,
+            html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] || "",
+          ) ||
+          hit.poster,
       };
-    });
-}
-
-function sourceDeepLinks(base: string, q: string, tmdbHits: Hit[]): Hit[] {
-  const slug = q.trim().replace(/\s+/g, " ");
-  const encoded = encodeURIComponent(slug);
-  const slugPath = slug.replace(/\s+/g, "-");
-  const candidates = [
-    `${base}/info/${encoded}`,
-    `${base}/info/${slugPath}`,
-    `${base}/movie/${slugPath}`,
-    `${base}/film/${slugPath}`,
-    `${base}/?s=${encoded}`,
-  ];
-  // Prefer pairing TMDB metadata with source watch/info URLs
-  if (tmdbHits.length) {
-    return tmdbHits.slice(0, 12).map((h, i) => ({
-      ...h,
-      url: candidates[Math.min(i, candidates.length - 1)] || candidates[0],
-      from: "hybrid" as const,
-    }));
+    }
+  } catch {
+    /* keep page-only hit */
   }
-  return candidates.slice(0, 3).map((url) => ({
-    title: q,
-    url,
-    from: "source" as const,
-  }));
+  return hit;
 }
 
 export const Route = createFileRoute("/api/source-search")({
@@ -253,6 +248,7 @@ export const Route = createFileRoute("/api/source-search")({
         const baseRaw = (u.searchParams.get("base") || "").trim();
         const customPath = (u.searchParams.get("path") || "").trim();
         const analyzeUrl = (u.searchParams.get("analyze") || "").trim();
+
         if (!q && !analyzeUrl) {
           return Response.json({ error: "q or analyze required" }, { status: 400 });
         }
@@ -272,40 +268,33 @@ export const Route = createFileRoute("/api/source-search")({
           return Response.json({ error: "Invalid URL" }, { status: 400 });
         }
 
-        const tmdbKey = process.env.VITE_TMDB_API_KEY || process.env.TMDB_API_KEY || "";
         const errors: string[] = [];
-        let sourceHits: Hit[] = [];
+        let hits: SourceHit[] = [];
 
-        // 1) Analyze a specific page (MovieBox-style)
         if (analyzeUrl) {
           try {
             const html = await fetchHtml(analyzeUrl);
-            sourceHits = parseHits(html, base);
-            if (!sourceHits.length) {
+            hits = parseHits(html, base, q || "");
+            if (!hits.length) {
+              const media = extractMediaUrls(html, base);
               const title =
                 stripTags(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "") ||
-                stripTags(html.match(/og:title["'][^>]*content=["']([^"']+)/i)?.[1] || "") ||
-                q ||
-                "Title";
-              const poster =
-                html.match(/og:image["'][^>]*content=["']([^"']+)/i)?.[1] ||
-                html.match(/content=["']([^"']+)["'][^>]*og:image/i)?.[1];
-              sourceHits = [
-                {
-                  title: title.slice(0, 140),
-                  url: analyzeUrl,
-                  poster: poster ? absUrl(base, poster) || poster : undefined,
-                  from: "source",
-                },
-              ];
+                "Video";
+              hits = media.length
+                ? media.map((mediaUrl) => ({
+                    title,
+                    url: mediaUrl,
+                    mediaUrl,
+                    from: "media" as const,
+                  }))
+                : [{ title, url: analyzeUrl, from: "source" as const }];
             }
           } catch (e: any) {
             errors.push(`analyze: ${e?.message || "failed"}`);
           }
         }
 
-        // 2) Search paths on the source
-        if (!sourceHits.length && q) {
+        if (!hits.length && q) {
           const encoded = encodeURIComponent(q);
           const slug = q.trim().replace(/\s+/g, "-");
           const paths = customPath
@@ -314,60 +303,54 @@ export const Route = createFileRoute("/api/source-search")({
                 `/?s=${encoded}`,
                 `/search?q=${encoded}`,
                 `/search?s=${encoded}`,
-                `/search/${encoded}`,
-                `/info/${encoded}`,
-                `/info/${slug}`,
                 `/?q=${encoded}`,
+                `/videos?q=${encoded}`,
+                `/gallery?s=${encoded}`,
+                `/media?q=${encoded}`,
+                `/${slug}`,
+                `/`,
               ];
 
           for (const path of paths) {
             try {
               const target = new URL(path.startsWith("http") ? path : path, base).toString();
               const html = await fetchHtml(target);
-              const hits = parseHits(html, base);
-              if (hits.length) {
-                sourceHits = hits;
+              const parsed = parseHits(html, base, q);
+              if (parsed.length) {
+                hits = parsed;
+                // Enrich first few page hits with media from detail pages
+                const top = hits.slice(0, 8);
+                const enriched = await Promise.all(top.map((h) => enrichWithMedia(h, base)));
+                hits = [...enriched, ...hits.slice(8)];
                 break;
               }
-              errors.push(`${path}: no titles found`);
+              errors.push(`${path}: no videos found`);
             } catch (e: any) {
               errors.push(`${path}: ${e?.message || "fetch failed"}`);
             }
           }
         }
 
-        // 3) TMDB metadata always (posters + clean titles)
-        let tmdbHits: Hit[] = [];
-        if (q) {
+        // Last resort: open homepage and filter by query in titles
+        if (!hits.length && q) {
           try {
-            tmdbHits = await tmdbSearch(q, tmdbKey);
+            const html = await fetchHtml(base + "/");
+            hits = parseHits(html, base, q).filter(
+              (h) =>
+                h.mediaUrl ||
+                h.title.toLowerCase().includes(q.toLowerCase()) ||
+                /video|clip|christmas|family|gallery/i.test(h.title + h.url),
+            );
           } catch (e: any) {
-            errors.push(`tmdb: ${e?.message || "failed"}`);
+            errors.push(`home: ${e?.message || "failed"}`);
           }
-        }
-
-        // 4) Hybrid: if source blocked, still return TMDB cards linked to source info URLs
-        let hits: Hit[] = sourceHits;
-        if (!hits.length && tmdbHits.length) {
-          hits = sourceDeepLinks(base, q, tmdbHits);
-          errors.push("Source site blocked server fetch — showing TMDB details with source links");
-        } else if (hits.length && tmdbHits.length) {
-          // Enrich missing posters from TMDB by fuzzy title match
-          hits = hits.map((h) => {
-            if (h.poster) return h;
-            const key = h.title.toLowerCase().slice(0, 18);
-            const match = tmdbHits.find((t) => t.title.toLowerCase().includes(key) || key.includes(t.title.toLowerCase().slice(0, 12)));
-            return match?.poster ? { ...h, poster: match.poster, year: h.year || match.year, overview: match.overview, from: "hybrid" as const } : h;
-          });
-        } else if (!hits.length && !tmdbHits.length) {
-          hits = sourceDeepLinks(base, q || "search", []);
         }
 
         return Response.json({
           hits,
           source: base,
-          errors: errors.slice(0, 8),
-          mode: sourceHits.length ? "source" : tmdbHits.length ? "hybrid" : "fallback",
+          errors: errors.slice(0, 10),
+          mode: hits.some((h) => h.mediaUrl) ? "media" : hits.length ? "pages" : "empty",
         });
       },
     },

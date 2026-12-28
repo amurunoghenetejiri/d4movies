@@ -8,9 +8,27 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import {
-  Users, Film, Eye, Database, Flag, Star, Pin, EyeOff,
-  Trash2, Shield, ShieldOff, Search, TrendingUp, HardDrive, Play, Pencil,
-  Globe, Plus, Link2, Loader2,
+  Database,
+  Download,
+  Eye,
+  EyeOff,
+  Film,
+  Flag,
+  Globe,
+  HardDrive,
+  Link2,
+  Loader2,
+  Pencil,
+  Pin,
+  Play,
+  Plus,
+  Search,
+  Shield,
+  ShieldOff,
+  Star,
+  Trash2,
+  TrendingUp,
+  Users,
 } from "lucide-react";
 import {
   listAdminSources,
@@ -609,15 +627,17 @@ function SourcesAdmin() {
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
   const [hits, setHits] = useState<SourceHit[]>([]);
-  const [winner, setWinner] = useState<string>("");
+  const [winner, setWinner] = useState("");
   const [errs, setErrs] = useState<{ source: string; error: string }[]>([]);
 
   const refresh = () => setSources(listAdminSources());
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    refresh();
+  }, []);
 
   const onAdd = () => {
     if (!baseUrl.trim()) {
-      toast.error("Enter a source URL (e.g. https://ailko.pe)");
+      toast.error("Enter a family site URL (e.g. https://myfamily.net)");
       return;
     }
     try {
@@ -626,7 +646,7 @@ function SourcesAdmin() {
       setBaseUrl("");
       setSearchPath("");
       refresh();
-      toast.success("Source added");
+      toast.success("Family site added");
     } catch (e: any) {
       toast.error(e?.message || "Could not add source");
     }
@@ -634,7 +654,7 @@ function SourcesAdmin() {
 
   const onSearch = async () => {
     if (!q.trim()) {
-      toast.error("Type a movie title to search");
+      toast.error("Type a video title to search");
       return;
     }
     setSearching(true);
@@ -646,8 +666,14 @@ function SourcesAdmin() {
       setHits(res.hits);
       setWinner(res.winner?.name || "");
       setErrs(res.errors);
-      if (res.hits.length) toast.success(`Results from ${res.winner?.name || "source"}`);
-      else toast.error("No results from any source");
+      const withMedia = res.hits.filter((h) => h.mediaUrl).length;
+      if (res.hits.length)
+        toast.success(
+          withMedia
+            ? `Found ${res.hits.length} result(s), ${withMedia} with download link`
+            : `Found ${res.hits.length} page(s) — open to check video`,
+        );
+      else toast.error("No videos found on your family sites");
     } catch (e: any) {
       toast.error(e?.message || "Search failed");
     } finally {
@@ -655,45 +681,80 @@ function SourcesAdmin() {
     }
   };
 
+  const playMedia = (h: SourceHit) => {
+    const media = h.mediaUrl || (/\.(mp4|webm|m4v|mov)(\?|$)/i.test(h.url) ? h.url : "");
+    if (!media) {
+      toast.message("No direct video file on this result — open the page link");
+      window.open(h.url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const params = new URLSearchParams({
+      url: media,
+      title: h.title,
+    });
+    window.location.href = `/watch/play?${params.toString()}`;
+  };
+
+  const downloadMedia = (h: SourceHit) => {
+    const media = h.mediaUrl || (/\.(mp4|webm|m4v|mov)(\?|$)/i.test(h.url) ? h.url : "");
+    if (!media) {
+      toast.message("No direct download file — open the page instead");
+      window.open(h.url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    // Trigger browser download / open file
+    const a = document.createElement("a");
+    a.href = media;
+    a.download = h.title.replace(/[^\w\s\-]+/g, "").trim().slice(0, 80) || "video";
+    a.target = "_blank";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast.success("Download started");
+  };
+
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2">
           <Globe className="size-4 text-primary" />
-          <h3 className="font-semibold text-sm sm:text-base">Movie sources</h3>
+          <h3 className="font-semibold text-sm sm:text-base">Family video sources</h3>
         </div>
         <p className="text-xs text-muted-foreground leading-relaxed">
-          Add sites to pull titles, posters and page links from. When you search, all enabled sources are queried and the <b>first</b> that returns results is used.
+          Add family websites that host your videos (Christmas, celebrations, home movies). Search across them to find videos and
+          <b> direct download/play links</b> when the site exposes a media file (.mp4, .webm, etc.).
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
-          <Input placeholder="Display name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input placeholder="https://ailko.pe" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+          <Input placeholder="Name e.g. Senior brother's site" value={name} onChange={(e) => setName(e.target.value)} />
           <Input
-            className="sm:col-span-2"
-            placeholder="Optional search path e.g. /?s={q} or /search?q={q}"
-            value={searchPath}
-            onChange={(e) => setSearchPath(e.target.value)}
+            placeholder="https://myfamily.net"
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
           />
         </div>
-        <Button onClick={onAdd} className="rounded-full gap-1.5">
-          <Plus className="size-4" /> Add source
+        <Input
+          placeholder="Optional search path e.g. /?s={q} or /videos?q={q}"
+          value={searchPath}
+          onChange={(e) => setSearchPath(e.target.value)}
+        />
+        <Button onClick={onAdd} className="rounded-full">
+          <Plus className="size-4" /> Add family site
         </Button>
       </div>
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
-        <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Saved sources</h4>
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 space-y-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Saved sources</h3>
         {sources.length === 0 && (
-          <p className="text-sm text-muted-foreground py-4 text-center">No sources yet — add one above.</p>
+          <p className="text-sm text-muted-foreground">No sites yet — add each family website above.</p>
         )}
-        <ul className="divide-y divide-white/5">
+        <ul className="space-y-2">
           {sources.map((s) => (
-            <li key={s.id} className="flex items-center gap-3 py-2.5">
-              <button
-                type="button"
-                onClick={() => { toggleAdminSource(s.id, !s.enabled); refresh(); }}
-                className={`size-2.5 rounded-full shrink-0 ${s.enabled ? "bg-primary" : "bg-white/20"}`}
-                title={s.enabled ? "Enabled" : "Disabled"}
-              />
+            <li
+              key={s.id}
+              className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5"
+            >
+              <span className={`size-2 rounded-full shrink-0 ${s.enabled ? "bg-emerald-400" : "bg-white/20"}`} />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium truncate">{s.name}</div>
                 <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
@@ -703,8 +764,22 @@ function SourcesAdmin() {
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-red-400 hover:text-red-300"
-                onClick={() => { removeAdminSource(s.id); refresh(); }}
+                className="rounded-full text-xs"
+                onClick={() => {
+                  toggleAdminSource(s.id, !s.enabled);
+                  refresh();
+                }}
+              >
+                {s.enabled ? "On" : "Off"}
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="text-destructive"
+                onClick={() => {
+                  removeAdminSource(s.id);
+                  refresh();
+                }}
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -714,12 +789,13 @@ function SourcesAdmin() {
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 space-y-3">
-        <h3 className="font-semibold text-sm sm:text-base flex items-center gap-2">
-          <Search className="size-4 text-primary" /> Search sources
-        </h3>
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex items-center gap-2">
+          <Search className="size-4 text-primary" />
+          <h3 className="font-semibold text-sm">Search family videos</h3>
+        </div>
+        <div className="flex gap-2">
           <Input
-            placeholder="Movie title e.g. Spider-Man"
+            placeholder="e.g. Christmas 2024, birthday, graduation…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void onSearch()}
@@ -730,50 +806,74 @@ function SourcesAdmin() {
             {searching ? " Searching…" : " Search"}
           </Button>
         </div>
-        {winner && (
-          <p className="text-xs text-primary">First response from <b>{winner}</b></p>
-        )}
         {searching && (
           <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary">
-            Analysing sources for “{q.trim()}”…
+            Looking through your family sites for “{q.trim()}”…
           </div>
+        )}
+        {winner && !searching && hits.length > 0 && (
+          <p className="text-xs text-primary">Results include <b>{winner}</b> and other enabled sites</p>
         )}
         {errs.length > 0 && (
           <div className="text-[11px] text-muted-foreground space-y-0.5 max-h-20 overflow-y-auto">
-            {errs.slice(0, 3).map((e, i) => (
-              <div key={i} className="truncate">{e.source}: {e.error.replace(/[{}\[\]"]/g, " ").slice(0, 120)}</div>
+            {errs.slice(0, 4).map((e, i) => (
+              <div key={i} className="truncate">
+                {e.source}: {e.error.replace(/[{}\[\]"]/g, " ").slice(0, 120)}
+              </div>
             ))}
           </div>
         )}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-1">
-          {hits.map((h, i) => (
-            <a
-              key={`${h.url}-${i}`}
-              href={h.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group rounded-xl border border-white/10 overflow-hidden bg-black/30 hover:border-primary/40 transition-colors"
-            >
-              <div className="aspect-[2/3] bg-muted relative">
-                {h.poster ? (
-                  <img src={h.poster} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
-                ) : (
-                  <div className="absolute inset-0 grid place-items-center text-muted-foreground text-xs">No poster</div>
-                )}
-              </div>
-              <div className="p-2">
-                <div className="text-xs font-semibold line-clamp-2 group-hover:text-primary">{h.title}</div>
-                <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
-                  {h.year ? `${h.year} · ` : ""}{h.sourceName}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          {hits.map((h, i) => {
+            const hasMedia = !!(h.mediaUrl || /\.(mp4|webm|m4v|mov)(\?|$)/i.test(h.url));
+            return (
+              <div
+                key={`${h.url}-${i}`}
+                className="rounded-xl border border-white/10 overflow-hidden bg-black/30 flex gap-3 p-3"
+              >
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-lg bg-muted relative shrink-0 overflow-hidden">
+                  {h.poster ? (
+                    <img src={h.poster} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+                  ) : (
+                    <div className="absolute inset-0 grid place-items-center text-muted-foreground">
+                      <Film className="size-6 opacity-50" />
+                    </div>
+                  )}
                 </div>
-                {(h as any).overview && (
-                  <p className="text-[10px] text-muted-foreground/80 mt-1 line-clamp-2">{(h as any).overview}</p>
-                )}
+                <div className="min-w-0 flex-1 flex flex-col">
+                  <div className="text-sm font-semibold line-clamp-2">{h.title}</div>
+                  <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                    {h.sourceName}
+                    {hasMedia ? " · Direct file" : " · Page"}
+                  </div>
+                  <div className="mt-auto pt-2 flex flex-wrap gap-1.5">
+                    <Button size="sm" className="h-8 rounded-full text-xs" onClick={() => playMedia(h)}>
+                      <Play className="size-3.5" /> Play
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="h-8 rounded-full text-xs"
+                      onClick={() => downloadMedia(h)}
+                    >
+                      <Download className="size-3.5" /> Download
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 rounded-full text-xs"
+                      onClick={() => window.open(h.url, "_blank", "noopener,noreferrer")}
+                    >
+                      Open page
+                    </Button>
+                  </div>
+                </div>
               </div>
-            </a>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
   );
 }
+
