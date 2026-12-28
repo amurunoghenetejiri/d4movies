@@ -17,6 +17,7 @@ import { Route as BollywoodRouteImport } from './routes/bollywood'
 import { Route as ChineseDramaRouteImport } from './routes/chinese-drama'
 import { Route as ComingSoonRouteImport } from './routes/coming-soon'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as CopyrightRouteImport } from './routes/copyright'
 import { Route as CountriesRouteImport } from './routes/countries'
 import { Route as DmcaRouteImport } from './routes/dmca'
 import { Route as DownloadsRouteImport } from './routes/downloads'
@@ -102,6 +103,11 @@ const ComingSoonRoute = ComingSoonRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CopyrightRoute = CopyrightRouteImport.update({
+  id: '/copyright',
+  path: '/copyright',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CountriesRoute = CountriesRouteImport.update({
@@ -344,6 +350,7 @@ export interface FileRoutesByFullPath {
   '/chinese-drama': typeof ChineseDramaRoute
   '/coming-soon': typeof ComingSoonRoute
   '/contact': typeof ContactRoute
+  '/copyright': typeof CopyrightRoute
   '/countries': typeof CountriesRoute
   '/dmca': typeof DmcaRoute
   '/downloads': typeof DownloadsRoute
@@ -400,6 +407,7 @@ export interface FileRoutesByTo {
   '/chinese-drama': typeof ChineseDramaRoute
   '/coming-soon': typeof ComingSoonRoute
   '/contact': typeof ContactRoute
+  '/copyright': typeof CopyrightRoute
   '/countries': typeof CountriesRoute
   '/dmca': typeof DmcaRoute
   '/downloads': typeof DownloadsRoute
@@ -457,6 +465,7 @@ export interface FileRoutesById {
   '/chinese-drama': typeof ChineseDramaRoute
   '/coming-soon': typeof ComingSoonRoute
   '/contact': typeof ContactRoute
+  '/copyright': typeof CopyrightRoute
   '/countries': typeof CountriesRoute
   '/dmca': typeof DmcaRoute
   '/downloads': typeof DownloadsRoute
@@ -515,6 +524,7 @@ export interface FileRouteTypes {
     | '/chinese-drama'
     | '/coming-soon'
     | '/contact'
+    | '/copyright'
     | '/countries'
     | '/dmca'
     | '/downloads'
@@ -571,6 +581,7 @@ export interface FileRouteTypes {
     | '/chinese-drama'
     | '/coming-soon'
     | '/contact'
+    | '/copyright'
     | '/countries'
     | '/dmca'
     | '/downloads'
@@ -627,6 +638,7 @@ export interface FileRouteTypes {
     | '/chinese-drama'
     | '/coming-soon'
     | '/contact'
+    | '/copyright'
     | '/countries'
     | '/dmca'
     | '/downloads'
@@ -684,6 +696,7 @@ export interface RootRouteChildren {
   ChineseDramaRoute: typeof ChineseDramaRoute
   ComingSoonRoute: typeof ComingSoonRoute
   ContactRoute: typeof ContactRoute
+  CopyrightRoute: typeof CopyrightRoute
   CountriesRoute: typeof CountriesRoute
   DmcaRoute: typeof DmcaRoute
   DownloadsRoute: typeof DownloadsRoute
@@ -787,6 +800,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/copyright': {
+      id: '/copyright'
+      path: '/copyright'
+      fullPath: '/copyright'
+      preLoaderRoute: typeof CopyrightRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/countries': {
@@ -1134,6 +1154,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChineseDramaRoute: ChineseDramaRoute,
   ComingSoonRoute: ComingSoonRoute,
   ContactRoute: ContactRoute,
+  CopyrightRoute: CopyrightRoute,
   CountriesRoute: CountriesRoute,
   DmcaRoute: DmcaRoute,
   DownloadsRoute: DownloadsRoute,

@@ -37,7 +37,7 @@ const cols = [
     links: [
       { to: "/privacy", label: "Privacy Policy" },
       { to: "/terms", label: "Terms of Service" },
-      { to: "/dmca", label: "DMCA Policy" },
+      { to: "/copyright", label: "Copyright" },
     ],
   },
 ];

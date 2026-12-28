@@ -226,7 +226,7 @@ function SettingsPage() {
         <section className="glass rounded-2xl overflow-hidden mb-4 border border-white/5 divide-y divide-white/5">
           {[
             { to: "/privacy", label: "Privacy policy", icon: Shield },
-            { to: "/dmca", label: "DMCA / Copyright", icon: FileText },
+            { to: "/copyright", label: "Copyright", icon: FileText },
             { to: "/faq", label: "Help & FAQ", icon: LifeBuoy },
             { to: "/contact", label: "Contact support", icon: Mail },
           ].map((item) => (
