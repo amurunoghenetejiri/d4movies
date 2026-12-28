@@ -100,8 +100,16 @@ function playableMime(_fileName: string) {
 }
 
 function proxyUrl(sourceUrl: string, fileName: string) {
-  const params = new URLSearchParams({ url: sourceUrl, name: fileName });
-  return `/api/movie-download?${params.toString()}`;
+  try {
+    const u = new URL(sourceUrl, typeof window !== "undefined" ? window.location.origin : "https://local");
+    if (u.hostname.includes("r2.dev")) {
+      const params = new URLSearchParams({ url: sourceUrl, filename: fileName });
+      return `/api/movie-download?${params.toString()}`;
+    }
+  } catch {
+    /* fall through */
+  }
+  return `/api/family-media?stream=${encodeURIComponent(sourceUrl)}`;
 }
 
 function finishWithBlob(id: string, blob: Blob, fileName: string) {

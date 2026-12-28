@@ -681,32 +681,64 @@ function SourcesAdmin() {
     }
   };
 
-  const playMedia = (h: SourceHit) => {
-    const media = h.mediaUrl || (/\.(mp4|webm|m4v|mov)(\?|$)/i.test(h.url) ? h.url : "");
-    if (!media) {
-      toast.message("No direct video file on this result — open the page link");
-      window.open(h.url, "_blank", "noopener,noreferrer");
-      return;
+  const resolveMediaUrl = async (h: SourceHit): Promise<string | null> => {
+    const direct =
+      h.mediaUrl ||
+      (/\.(mp4|webm|m4v|mov|mkv|m3u8)(\?|$)/i.test(h.url) ? h.url : "");
+    if (direct) return direct;
+    // Resolve page on the server (fetch HTML, extract video file) — stays inside D4MOVIES
+    try {
+      const res = await fetch(`/api/family-media?resolve=${encodeURIComponent(h.url)}`);
+      const data = (await res.json()) as { mediaUrl?: string; error?: string };
+      if (data.mediaUrl) return data.mediaUrl;
+      toast.error(data.error || "No video file found on that page");
+      return null;
+    } catch {
+      toast.error("Could not resolve video from family site");
+      return null;
     }
+  };
+
+  /** Stream through our proxy so the player never leaves D4MOVIES */
+  const proxyPlayUrl = (mediaUrl: string) =>
+    `/api/family-media?stream=${encodeURIComponent(mediaUrl)}`;
+
+  const playMedia = async (h: SourceHit) => {
+    toast.message("Preparing video…");
+    const media = await resolveMediaUrl(h);
+    if (!media) return;
+    const playUrl = proxyPlayUrl(media);
     const params = new URLSearchParams({
-      url: media,
+      url: playUrl,
       title: h.title,
     });
+    // Stay on D4MOVIES — in-app player
     window.location.href = `/watch/play?${params.toString()}`;
   };
 
-  const downloadMedia = (h: SourceHit) => {
-    const media = h.mediaUrl || (/\.(mp4|webm|m4v|mov)(\?|$)/i.test(h.url) ? h.url : "");
-    if (!media) {
-      toast.message("No direct download file — open the page instead");
-      window.open(h.url, "_blank", "noopener,noreferrer");
+  const downloadMedia = async (h: SourceHit) => {
+    toast.message("Resolving download…");
+    const media = await resolveMediaUrl(h);
+    if (!media) return;
+    // Prefer guest download queue so progress shows on Downloads page
+    try {
+      const { enqueueGuestDownload } = await import("@/lib/guest-downloads");
+      enqueueGuestDownload({
+        title: h.title,
+        sourceUrl: media,
+        quality: "HD",
+        poster: h.poster,
+      });
+      toast.success("Added to Downloads");
+      window.location.href = "/downloads?tab=downloading";
       return;
+    } catch {
+      /* fall through */
     }
-    // Trigger browser download / open file
+    // Fallback: open proxied file (same origin)
     const a = document.createElement("a");
-    a.href = media;
-    a.download = h.title.replace(/[^\w\s\-]+/g, "").trim().slice(0, 80) || "video";
-    a.target = "_blank";
+    a.href = proxyPlayUrl(media);
+    a.download = (h.title.replace(/[^\w\s\-]+/g, "").trim().slice(0, 80) || "video") + ".mp4";
     a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
@@ -847,14 +879,14 @@ function SourcesAdmin() {
                     {hasMedia ? " · Direct file" : " · Page"}
                   </div>
                   <div className="mt-auto pt-2 flex flex-wrap gap-1.5">
-                    <Button size="sm" className="h-8 rounded-full text-xs" onClick={() => playMedia(h)}>
+                    <Button size="sm" className="h-8 rounded-full text-xs" onClick={() => void playMedia(h)}>
                       <Play className="size-3.5" /> Play
                     </Button>
                     <Button
                       size="sm"
                       variant="secondary"
                       className="h-8 rounded-full text-xs"
-                      onClick={() => downloadMedia(h)}
+                      onClick={() => void downloadMedia(h)}
                     >
                       <Download className="size-3.5" /> Download
                     </Button>
