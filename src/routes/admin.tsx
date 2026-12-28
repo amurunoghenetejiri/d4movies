@@ -686,7 +686,6 @@ function SourcesAdmin() {
       h.mediaUrl ||
       (/\.(mp4|webm|m4v|mov|mkv|m3u8)(\?|$)/i.test(h.url) ? h.url : "");
     if (direct) return direct;
-    // Resolve page on the server (fetch HTML, extract video file) — stays inside D4MOVIES
     try {
       const res = await fetch(`/api/family-media?resolve=${encodeURIComponent(h.url)}`);
       const data = (await res.json()) as { mediaUrl?: string; error?: string };
@@ -699,28 +698,42 @@ function SourcesAdmin() {
     }
   };
 
-  /** Stream through our proxy so the player never leaves D4MOVIES */
-  const proxyPlayUrl = (mediaUrl: string) =>
-    `/api/family-media?stream=${encodeURIComponent(mediaUrl)}`;
+  const proxyPlayUrl = (mediaUrl: string) => {
+    try {
+      const u = new URL(mediaUrl, window.location.origin);
+      // R2 → existing download/stream proxy; others → family proxy
+      if (u.hostname.includes("r2.dev")) return mediaUrl;
+      if (u.pathname.startsWith("/api/")) return mediaUrl;
+    } catch {
+      /* ignore */
+    }
+    return `/api/family-media?stream=${encodeURIComponent(mediaUrl)}`;
+  };
 
   const playMedia = async (h: SourceHit) => {
+    // Local catalog: open real movie page (has player + sources)
+    if (h.movieSlug) {
+      window.location.href = `/movie/${h.movieSlug}`;
+      return;
+    }
     toast.message("Preparing video…");
     const media = await resolveMediaUrl(h);
     if (!media) return;
     const playUrl = proxyPlayUrl(media);
-    const params = new URLSearchParams({
-      url: playUrl,
-      title: h.title,
-    });
-    // Stay on D4MOVIES — in-app player
+    const params = new URLSearchParams({ url: playUrl, title: h.title });
     window.location.href = `/watch/play?${params.toString()}`;
   };
 
   const downloadMedia = async (h: SourceHit) => {
     toast.message("Resolving download…");
-    const media = await resolveMediaUrl(h);
+    let media = h.mediaUrl || null;
+    if (!media && h.movieSlug) {
+      // Local movie without mediaUrl on hit — open movie page download there
+      window.location.href = `/movie/${h.movieSlug}`;
+      return;
+    }
+    if (!media) media = await resolveMediaUrl(h);
     if (!media) return;
-    // Prefer guest download queue so progress shows on Downloads page
     try {
       const { enqueueGuestDownload } = await import("@/lib/guest-downloads");
       enqueueGuestDownload({
@@ -728,22 +741,14 @@ function SourcesAdmin() {
         sourceUrl: media,
         quality: "HD",
         poster: h.poster,
+        movieId: h.movieId,
       });
-      toast.success("Added to Downloads");
+      toast.success("Added to Downloads — starting…");
       window.location.href = "/downloads?tab=downloading";
       return;
-    } catch {
-      /* fall through */
+    } catch (e: any) {
+      toast.error(e?.message || "Download failed");
     }
-    // Fallback: open proxied file (same origin)
-    const a = document.createElement("a");
-    a.href = proxyPlayUrl(media);
-    a.download = (h.title.replace(/[^\w\s\-]+/g, "").trim().slice(0, 80) || "video") + ".mp4";
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    toast.success("Download started");
   };
 
   return (

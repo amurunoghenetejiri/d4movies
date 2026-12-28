@@ -89,6 +89,8 @@ export function useTmdbAnime(limitPages = 3) {
           with_genres: 16,
           with_original_language: "ja",
           sort_by: "popularity.desc",
+          "first_air_date.gte": "2015-01-01",
+          "vote_count.gte": 30,
           page,
         });
         for (const it of d.results ?? []) {
@@ -251,17 +253,34 @@ export async function tmdbBrowsePage(
     }));
   }
   if (mode === "anime") {
-    // Alternate TV / movie Japanese animation across pages
+    // Recent popular Japanese anime (filter out classic kids reboots like old Pokémon)
     const isMovie = page % 2 === 0;
     const apiPage = Math.ceil(page / 2);
+    const skip = /pokemon|pokémon|digimon|yugi-?oh|beyblade|doraemon|crayon shin/i;
+    const filterResults = (results: any[], media_type: string) =>
+      (results || [])
+        .map((r: any) => ({
+          ...r,
+          media_type,
+          title: r.name || r.title,
+        }))
+        .filter((r: any) => {
+          const title = String(r.title || r.name || "");
+          if (skip.test(title)) return false;
+          const date = r.first_air_date || r.release_date || "";
+          if (date && date < "2015-01-01") return false;
+          return true;
+        });
     if (isMovie) {
       return tmdbFetch("/discover/movie", {
         with_genres: 16,
         with_original_language: "ja",
         sort_by: "popularity.desc",
+        "primary_release_date.gte": "2015-01-01",
+        "vote_count.gte": 20,
         page: apiPage,
       }).then((d: any) => ({
-        results: (d.results || []).map((r: any) => ({ ...r, media_type: "movie" as const })),
+        results: filterResults(d.results, "movie"),
         page,
         total_pages: Math.max(d.total_pages * 2, 500),
       }));
@@ -270,9 +289,11 @@ export async function tmdbBrowsePage(
       with_genres: 16,
       with_original_language: "ja",
       sort_by: "popularity.desc",
+      "first_air_date.gte": "2015-01-01",
+      "vote_count.gte": 30,
       page: apiPage,
     }).then((d: any) => ({
-      results: (d.results || []).map((r: any) => ({ ...r, media_type: "tv" as const, title: r.name || r.title })),
+      results: filterResults(d.results, "tv"),
       page,
       total_pages: Math.max(d.total_pages * 2, 500),
     }));

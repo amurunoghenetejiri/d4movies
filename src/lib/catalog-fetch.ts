@@ -109,11 +109,15 @@ export async function fetchCatalogSlug(slug: CatalogSlug): Promise<CatalogItem[]
         with_genres: "16",
         with_original_language: "ja",
         sort_by: "popularity.desc",
+        "first_air_date.gte": "2015-01-01",
+        "vote_count.gte": "30",
       }),
       tmdbDiscover("/discover/movie", {
         with_genres: "16",
         with_original_language: "ja",
         sort_by: "popularity.desc",
+        "primary_release_date.gte": "2015-01-01",
+        "vote_count.gte": "20",
       }),
     ]);
     const seen = new Set<number>();

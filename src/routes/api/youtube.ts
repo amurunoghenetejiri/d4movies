@@ -48,10 +48,14 @@ export const Route = createFileRoute("/api/youtube")({
 
         if (type === "shorts") {
           yt.searchParams.set("videoDuration", "short");
-          // Prefer explicit user search; otherwise use a random movie-related query
           const searchQ = q.trim() || pickMovieQuery();
           yt.searchParams.set("q", searchQ);
           yt.searchParams.set("order", q.trim() ? "relevance" : "date");
+        } else if (type === "search") {
+          // Full / long videos for Nollywood play
+          yt.searchParams.set("q", q.trim() || "movie");
+          yt.searchParams.set("order", "relevance");
+          yt.searchParams.set("videoDuration", "long");
         } else {
           yt.searchParams.set("q", q.trim() || "movie trailer");
           yt.searchParams.set("order", "relevance");
