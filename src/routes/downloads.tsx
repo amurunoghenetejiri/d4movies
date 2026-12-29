@@ -7,6 +7,7 @@ import {
   Info, ExternalLink, Star,
 } from "lucide-react";
 import {
+  pickD4MoviesSaveFolder,
   listGuestDownloads,
   removeGuestDownload,
   subscribeGuestDownloads,
@@ -238,10 +239,25 @@ function Downloads() {
         <div className="mb-4">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight">Downloads</h1>
-            <span className="text-[11px] text-muted-foreground">
-              {items.filter((i) => i.status === "ready").length} saved ·{" "}
-              {items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused").length} active
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="text-[11px] font-medium text-primary px-2.5 py-1 rounded-full border border-primary/30 bg-primary/10"
+                onClick={() => {
+                  void (async () => {
+                    const ok = await pickD4MoviesSaveFolder();
+                    if (ok) toast.success("Folder set — finished movies save into d4movies/");
+                    else toast.message("Using browser Downloads folder (folder pick not available or cancelled)");
+                  })();
+                }}
+              >
+                Save folder
+              </button>
+              <span className="text-[11px] text-muted-foreground">
+                {items.filter((i) => i.status === "ready").length} saved ·{" "}
+                {items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused").length} active
+              </span>
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10">
             {(

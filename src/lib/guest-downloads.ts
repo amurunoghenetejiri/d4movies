@@ -112,6 +112,121 @@ function proxyUrl(sourceUrl: string, fileName: string) {
   return `/api/family-media?stream=${encodeURIComponent(sourceUrl)}`;
 }
 
+
+const DIR_HANDLE_DB = "d4movies_fs";
+const DIR_HANDLE_STORE = "handles";
+const DIR_HANDLE_KEY = "d4movies_folder";
+
+async function idbOpenFs(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DIR_HANDLE_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(DIR_HANDLE_STORE)) db.createObjectStore(DIR_HANDLE_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function storeDirHandle(handle: any) {
+  const db = await idbOpenFs();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(DIR_HANDLE_STORE, "readwrite");
+    tx.objectStore(DIR_HANDLE_STORE).put(handle, DIR_HANDLE_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadDirHandle(): Promise<any | null> {
+  try {
+    const db = await idbOpenFs();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(DIR_HANDLE_STORE, "readonly");
+      const req = tx.objectStore(DIR_HANDLE_STORE).get(DIR_HANDLE_KEY);
+      req.onsuccess = () => resolve((req.result as any) || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Ask user once for a folder (ideally named d4movies) — remembered for later saves. */
+export async function pickD4MoviesSaveFolder(): Promise<boolean> {
+  const w = window as any;
+  if (!w.showDirectoryPicker) return false;
+  try {
+    const handle = await w.showDirectoryPicker({
+      id: "d4movies-saves",
+      mode: "readwrite",
+      startIn: "downloads",
+    });
+    await storeDirHandle(handle);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function ensurePermission(handle: any): Promise<boolean> {
+  const h = handle as any;
+  if (!h.queryPermission) return true;
+  let state = await h.queryPermission({ mode: "readwrite" });
+  if (state === "granted") return true;
+  if (h.requestPermission) {
+    state = await h.requestPermission({ mode: "readwrite" });
+  }
+  return state === "granted";
+}
+
+/** Write finished file into chosen folder, or trigger browser download into Downloads. */
+async function saveBlobToDevice(blob: Blob, fileName: string) {
+  const safe = (fileName || "movie.mp4").replace(/[\\/:*?"<>|]+/g, "_").trim() || "movie.mp4";
+
+  // 1) File System Access API — save into user-picked folder (e.g. d4movies)
+  try {
+    const dir = await loadDirHandle();
+    if (dir && (await ensurePermission(dir))) {
+      // Prefer a subfolder named d4movies if we're not already inside one
+      let target = dir;
+      try {
+        if (dir.name.toLowerCase() !== "d4movies") {
+          target = await dir.getDirectoryHandle("d4movies", { create: true });
+        }
+      } catch {
+        target = dir;
+      }
+      const fileHandle = await target.getFileHandle(safe, { create: true });
+      const writable = await (fileHandle as any).createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return "folder" as const;
+    }
+  } catch {
+    /* fall through to anchor download */
+  }
+
+  // 2) Standard download — goes to device Downloads (browser may group by site)
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = safe;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 4_000);
+    return "download" as const;
+  } catch {
+    return "failed" as const;
+  }
+}
+
 function finishWithBlob(id: string, blob: Blob, fileName: string) {
   const typed =
     blob.type && blob.type.startsWith("video/")
@@ -135,16 +250,8 @@ function finishWithBlob(id: string, blob: Blob, fileName: string) {
   controllers.delete(id);
   pumpQueue();
 
-  try {
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.remove();
-  } catch {
-    /* ignore */
-  }
+  // Auto-save to device (d4movies folder when permission granted, else Downloads)
+  void saveBlobToDevice(blob, fileName).catch(() => undefined);
 }
 
 /** Build / refresh a playable blob URL from in-memory chunks (partial OK). */
