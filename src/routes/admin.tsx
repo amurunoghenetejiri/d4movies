@@ -690,7 +690,9 @@ function SourcesAdmin() {
       (/\.(mp4|webm|m4v|mov|mkv|m3u8)(\?|$)/i.test(h.url) ? h.url : "");
     if (direct) return direct;
     try {
-      const res = await fetch(`/api/family-media?resolve=${encodeURIComponent(h.url)}`);
+      const params = new URLSearchParams({ resolve: h.url });
+      if (h.title) params.set("title", h.title);
+      const res = await fetch(`/api/family-media?${params.toString()}`);
       const data = (await res.json()) as { mediaUrl?: string; error?: string };
       if (data.mediaUrl) return data.mediaUrl;
       toast.error(data.error || "No video file found on that page");
@@ -719,7 +721,7 @@ function SourcesAdmin() {
       window.location.href = `/movie/${h.movieSlug}`;
       return;
     }
-    toast.message("Preparing video…");
+    toast.message(`Loading from ${h.sourceName || "family source"}…`);
     const media = await resolveMediaUrl(h);
     if (!media) return;
     const playUrl = proxyPlayUrl(media);
@@ -728,15 +730,22 @@ function SourcesAdmin() {
   };
 
   const downloadMedia = async (h: SourceHit) => {
-    toast.message("Resolving download…");
+    toast.message(`Loading from ${h.sourceName || "family source"}…`);
     let media = h.mediaUrl || null;
     if (!media && h.movieSlug) {
-      // Local movie without mediaUrl on hit — open movie page download there
       window.location.href = `/movie/${h.movieSlug}`;
       return;
     }
-    if (!media) media = await resolveMediaUrl(h);
-    if (!media) return;
+    if (!media) {
+      toast.message(`Loading from ${h.sourceName || "family source"}…`);
+      media = await resolveMediaUrl(h);
+    }
+    if (!media) {
+      toast.error(
+        `Could not extract a video file from ${h.sourceName || "this family site"}. Deep search found no .mp4/.webm/m3u8 on the page.`,
+      );
+      return;
+    }
     try {
       const { enqueueGuestDownload } = await import("@/lib/guest-downloads");
       enqueueGuestDownload({

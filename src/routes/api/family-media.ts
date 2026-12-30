@@ -44,6 +44,12 @@ function extractMediaUrls(html: string, base: string): string[] {
   for (const m of html.matchAll(/<(?:video|source)[^>]+src=["']([^"']+)["']/gi)) push(m[1]);
   // data-* video attributes
   for (const m of html.matchAll(/data-(?:src|video|file|mp4|url|stream|media)=["']([^"']+)["']/gi)) push(m[1]);
+  // iframe embeds (often hold the real player page)
+  for (const m of html.matchAll(/<iframe[^>]+src=["']([^"']+)["']/gi)) push(m[1]);
+  // poster is not media — skip; bare paths in download buttons
+  for (const m of html.matchAll(/href=["']([^"']*download[^"']*)["']/gi)) push(m[1]);
+  for (const m of html.matchAll(/href=["']([^"']+(?:\.mp4|\.webm|\.m4v|\.mov|\.mkv|\.m3u8)[^"']*)["']/gi)) push(m[1]);
+
   // og:video
   for (const m of html.matchAll(/property=["']og:video(?::url)?["'][^>]*content=["']([^"']+)["']/gi))
     push(m[1]);
@@ -141,7 +147,10 @@ async function fetchHtml(url: string): Promise<string> {
   }
 }
 
-async function resolveMedia(pageOrFile: string): Promise<{ mediaUrl: string; pageUrl: string } | null> {
+async function resolveMedia(
+  pageOrFile: string,
+  titleHint?: string,
+): Promise<{ mediaUrl: string; pageUrl: string } | null> {
   let target: URL;
   try {
     target = new URL(pageOrFile);
@@ -156,23 +165,47 @@ async function resolveMedia(pageOrFile: string): Promise<{ mediaUrl: string; pag
     return { mediaUrl: target.toString(), pageUrl: target.toString() };
   }
 
-  const html = await fetchHtml(target.toString());
-  let media = extractMediaUrls(html, target.toString());
-  if (media.length) {
-    return { mediaUrl: media[0], pageUrl: target.toString() };
-  }
+  const visited = new Set<string>();
+  const queue: string[] = [target.toString()];
 
-  // No direct file on this page — open a few likely video pages and dig once
-  const pages = extractCandidatePages(html, target.toString());
-  for (const page of pages.slice(0, 5)) {
+  while (queue.length && visited.size < 12) {
+    const current = queue.shift()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    let html = "";
     try {
-      const sub = await fetchHtml(page);
-      media = extractMediaUrls(sub, page);
-      if (media.length) {
-        return { mediaUrl: media[0], pageUrl: page };
-      }
+      html = await fetchHtml(current);
     } catch {
-      /* try next */
+      continue;
+    }
+
+    // Direct media in page / scripts / iframes attributes
+    const media = extractMediaUrls(html, current).filter((u) => {
+      try {
+        const h = new URL(u).hostname;
+        // Keep same-site or known media hosts; still allow absolute media files
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    // Prefer real files over iframe HTML pages
+    const files = media.filter((u) => isMediaHref(u) || /\.m3u8/i.test(u));
+    if (files.length) {
+      return { mediaUrl: files[0], pageUrl: current };
+    }
+
+    // iframe pages → dig next
+    for (const m of html.matchAll(/<iframe[^>]+src=["']([^"']+)["']/gi)) {
+      const full = absUrl(current, m[1]);
+      if (full && !visited.has(full) && !isBlockedHost(new URL(full).hostname)) {
+        queue.push(full);
+      }
+    }
+
+    // Candidate internal links (title-aware)
+    for (const page of extractCandidatePages(html, current, titleHint).slice(0, 6)) {
+      if (!visited.has(page)) queue.push(page);
     }
   }
   return null;
@@ -189,10 +222,14 @@ export const Route = createFileRoute("/api/family-media")({
         // Resolve page → direct media URL (JSON)
         if (resolve) {
           try {
-            const found = await resolveMedia(resolve);
+            const titleHint = u.searchParams.get("title") || undefined;
+            const found = await resolveMedia(resolve, titleHint || undefined);
             if (!found) {
               return Response.json(
-                { error: "No playable video file found on that page. Ask the site owner to link a direct .mp4/.webm file." },
+                {
+                  error:
+                    "Still no playable file on this family page after a deep search. The site may load video only after login or with a private player. Add a direct file link on that page, or upload the video to D4MOVIES.",
+                },
                 { status: 404 },
               );
             }

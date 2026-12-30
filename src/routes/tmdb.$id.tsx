@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import { tmdbBackdrop, tmdbPoster, tmdbYouTubeKey, useTmdbDetail, TMDB_ENABLED } from "@/lib/tmdb";
 import { PLACEHOLDER_PORTRAIT } from "@/lib/placeholders";
 import { toast } from "sonner";
+import { findFamilyMediaForTitle } from "@/lib/admin-sources";
+import { toPlayableStreamUrl } from "@/lib/stream-url";
+import { enqueueGuestDownload } from "@/lib/guest-downloads";
 
 export const Route = createFileRoute("/tmdb/$id")({
   validateSearch: (s: Record<string, unknown>) => ({
@@ -28,6 +31,8 @@ function TmdbDetailPage() {
   const [ytId, setYtId] = useState<string | null>(null);
   const [loadingPlay, setLoadingPlay] = useState(false);
   const [showPlayer, setShowPlayer] = useState(false);
+  const [familyStatus, setFamilyStatus] = useState("");
+  const [familyVideo, setFamilyVideo] = useState<string | null>(null);
 
   if (!TMDB_ENABLED) {
     return (
@@ -77,37 +82,60 @@ function TmdbDetailPage() {
     genres.some((g: string) => /drama/i.test(g)) ||
     /nigeria|nollywood/i.test((d as any).overview || "");
 
-  const playYoutube = async () => {
+  /** Play = search Admin family sources by title (not third-party movie hosts). */
+  const playFromFamily = async () => {
     setLoadingPlay(true);
+    setFamilyStatus("Searching family sources…");
     try {
-      // Prefer TMDB trailer key; then search YouTube for title (Nollywood full / official)
-      if (trailerKey) {
-        setYtId(trailerKey);
-        setShowPlayer(true);
+      const hit = await findFamilyMediaForTitle(displayTitle, (msg) => {
+        if (msg) setFamilyStatus(msg);
+      });
+      if (!hit?.mediaUrl) {
+        toast.error(
+          "No video found on your family sources for this title. Add it on Admin → Sources sites, or upload the file to D4MOVIES.",
+        );
+        setFamilyStatus("");
         return;
       }
-      const queries = [
-        `${displayTitle} ${year} full movie`,
-        `${displayTitle} Nollywood full movie`,
-        `${displayTitle} full movie`,
-        `${displayTitle} official`,
-      ];
-      for (const searchQ of queries) {
-        const res = await fetch(
-          `/api/youtube?type=search&q=${encodeURIComponent(searchQ)}`,
-        );
-        if (!res.ok) continue;
-        const data = (await res.json()) as { items?: { id: string; title: string }[] };
-        const first = data.items?.[0];
-        if (first?.id) {
-          setYtId(first.id);
-          setShowPlayer(true);
-          return;
-        }
+      setFamilyStatus(`Loading from ${hit.sourceName}…`);
+      const src = toPlayableStreamUrl(hit.mediaUrl) || hit.mediaUrl;
+      setFamilyVideo(src);
+      setYtId(null);
+      setShowPlayer(true);
+      toast.success(`Loading from ${hit.sourceName}`);
+      setTimeout(() => setFamilyStatus(""), 2000);
+    } catch (e: any) {
+      toast.error(e?.message || "Could not load from family sources");
+      setFamilyStatus("");
+    } finally {
+      setLoadingPlay(false);
+    }
+  };
+
+  const downloadFromFamily = async () => {
+    setLoadingPlay(true);
+    setFamilyStatus("Searching family sources…");
+    try {
+      const hit = await findFamilyMediaForTitle(displayTitle, (msg) => {
+        if (msg) setFamilyStatus(msg);
+      });
+      if (!hit?.mediaUrl) {
+        toast.error("No downloadable file on your family sources for this title");
+        setFamilyStatus("");
+        return;
       }
-      toast.error("No playable YouTube video found for this title");
-    } catch {
-      toast.error("Could not load YouTube video");
+      setFamilyStatus(`Loading from ${hit.sourceName}…`);
+      enqueueGuestDownload({
+        title: hit.title || displayTitle,
+        sourceUrl: hit.mediaUrl,
+        quality: "HD",
+        poster: tmdbPoster((d as any).poster_path, "w500") || undefined,
+      });
+      toast.success(`Loading from ${hit.sourceName} — download started`);
+      window.location.assign("/downloads?tab=downloading");
+    } catch (e: any) {
+      toast.error(e?.message || "Download failed");
+      setFamilyStatus("");
     } finally {
       setLoadingPlay(false);
     }
@@ -182,10 +210,10 @@ function TmdbDetailPage() {
                   size="lg"
                   className="rounded-full glow-emerald"
                   disabled={loadingPlay}
-                  onClick={() => void playYoutube()}
+                  onClick={() => void playFromFamily()}
                 >
                   <Play className="size-4 fill-current mr-1" />
-                  {loadingPlay ? "Loading…" : "Play"}
+                  {loadingPlay ? familyStatus || "Loading…" : "Play"}
                 </Button>
                 {trailerKey && (
                   <Button
@@ -193,6 +221,7 @@ function TmdbDetailPage() {
                     variant="secondary"
                     className="rounded-full"
                     onClick={() => {
+                      setFamilyVideo(null);
                       setYtId(trailerKey);
                       setShowPlayer(true);
                     }}
@@ -200,11 +229,21 @@ function TmdbDetailPage() {
                     Trailer
                   </Button>
                 )}
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={loadingPlay}
+                  onClick={() => void downloadFromFamily()}
+                >
+                  {loadingPlay ? "…" : "Download"}
+                </Button>
               </div>
+              {(familyStatus || loadingPlay) && (
+                <p className="mt-2 text-xs text-primary font-medium">{familyStatus || "Working…"}</p>
+              )}
               <p className="mt-3 text-xs text-muted-foreground">
-                {isNollywood
-                  ? "Streams via YouTube when available. Full-file download needs an uploaded source on D4MOVIES."
-                  : "Play uses YouTube (trailer or matching upload). Upload your own file on D4MOVIES for offline download."}
+                Play & Download search <b>your Admin family sources</b> by this title. Trailer is YouTube only.
               </p>
             </div>
           </div>
@@ -234,7 +273,34 @@ function TmdbDetailPage() {
         </div>
       </div>
 
-      {showPlayer && ytId && (
+      {showPlayer && familyVideo && (
+        <div className="fixed inset-0 z-50 bg-black/90 flex flex-col">
+          <div className="flex items-center justify-between p-3">
+            <p className="text-sm font-medium truncate px-2">{displayTitle}</p>
+            <button
+              type="button"
+              className="rounded-full p-2 glass"
+              onClick={() => {
+                setShowPlayer(false);
+                setFamilyVideo(null);
+              }}
+            >
+              <X className="size-5" />
+            </button>
+          </div>
+          <div className="flex-1 flex items-center justify-center p-2">
+            <video
+              src={familyVideo}
+              controls
+              autoPlay
+              playsInline
+              referrerPolicy="no-referrer"
+              className="w-full max-h-[80vh] bg-black rounded-xl"
+            />
+          </div>
+        </div>
+      )}
+      {showPlayer && ytId && !familyVideo && (
         <div className="fixed inset-0 z-[80] bg-black/95 flex flex-col">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10">
             <span className="text-sm font-medium truncate px-2">{displayTitle}</span>
