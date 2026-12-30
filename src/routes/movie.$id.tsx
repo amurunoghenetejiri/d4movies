@@ -14,7 +14,7 @@ import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
 import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
-import { toPlayableStreamUrl } from "@/lib/stream-url";
+import { toPlayableStreamUrl, resolveFinalMediaUrl } from "@/lib/stream-url";
 import { findGuestDownload, subscribeGuestDownloads, enqueueGuestDownload } from "@/lib/guest-downloads";
 import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
@@ -200,6 +200,7 @@ function MovieWatchLayout({
   const [season, setSeason] = useState<number | "all">("all");
   const [activeUrl, setActiveUrl] = useState(() => sources[0]?.url || m.movieUrl || "");
   const [showDlSheet, setShowDlSheet] = useState(false);
+  const [resolvedStream, setResolvedStream] = useState("");
   const [dlSelected, setDlSelected] = useState<Record<string, boolean>>({});
   const [dlTick, setDlTick] = useState(0);
   useEffect(() => subscribeGuestDownloads(() => setDlTick((x) => x + 1)), []);
@@ -209,6 +210,27 @@ function MovieWatchLayout({
     setSeason("all");
   }, [m.id, m.movieUrl, sources]);
   const playUrl = (activeUrl || sources[0]?.url || m.movieUrl || "").trim();
+  useEffect(() => {
+    let cancelled = false;
+    setResolvedStream("");
+    const raw = (playUrl || "").trim();
+    if (!raw) return;
+    (async () => {
+      let out = toPlayableStreamUrl(raw);
+      try {
+        if (/archive\.org/i.test(raw)) {
+          out = await resolveFinalMediaUrl(raw);
+        }
+      } catch {
+        /* keep */
+      }
+      if (!cancelled) setResolvedStream(out || raw);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [playUrl]);
+
   // Group sources by quality for download sheet
   const qualityOptions = (() => {
     const map = new Map<string, typeof sources>();
@@ -339,7 +361,7 @@ function MovieWatchLayout({
       <CustomVideoPlayer
         key={`${m.id}-${playUrl}`}
         sticky
-        src={toPlayableStreamUrl(playUrl) || ""}
+        src={resolvedStream || toPlayableStreamUrl(playUrl) || playUrl || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
         episodeLabel={

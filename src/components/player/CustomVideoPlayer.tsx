@@ -255,6 +255,23 @@ export function CustomVideoPlayer({
             : "Could not play downloaded file. Try Resume download, then Play again.",
         );
       } else {
+        // If same-origin proxy failed, try original remote URL once
+        const cur = v.getAttribute("src") || v.src || "";
+        if (cur.includes("/api/family-media") && cur.includes("stream=")) {
+          try {
+            const u = new URL(cur, window.location.origin);
+            const remote = u.searchParams.get("stream");
+            if (remote && v.dataset.retried !== "1") {
+              v.dataset.retried = "1";
+              v.src = remote;
+              v.load();
+              void v.play().catch(() => undefined);
+              return;
+            }
+          } catch {
+            /* ignore */
+          }
+        }
         setError("Could not load this stream");
       }
     };

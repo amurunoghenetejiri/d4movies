@@ -50,6 +50,7 @@ import { Route as UploadRouteImport } from './routes/upload'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as ApiFamilyMediaRouteImport } from './routes/api/family-media'
 import { Route as ApiMovieDownloadRouteImport } from './routes/api/movie-download'
+import { Route as ApiResolveMediaRouteImport } from './routes/api/resolve-media'
 import { Route as ApiSourceSearchRouteImport } from './routes/api/source-search'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
@@ -270,6 +271,11 @@ const ApiMovieDownloadRoute = ApiMovieDownloadRouteImport.update({
   path: '/api/movie-download',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiResolveMediaRoute = ApiResolveMediaRouteImport.update({
+  id: '/api/resolve-media',
+  path: '/api/resolve-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSourceSearchRoute = ApiSourceSearchRouteImport.update({
   id: '/api/source-search',
   path: '/api/source-search',
@@ -383,6 +389,7 @@ export interface FileRoutesByFullPath {
   '/watchlist': typeof WatchlistRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/resolve-media': typeof ApiResolveMediaRoute
   '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -440,6 +447,7 @@ export interface FileRoutesByTo {
   '/watchlist': typeof WatchlistRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/resolve-media': typeof ApiResolveMediaRoute
   '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -498,6 +506,7 @@ export interface FileRoutesById {
   '/watchlist': typeof WatchlistRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/resolve-media': typeof ApiResolveMediaRoute
   '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -557,6 +566,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/api/family-media'
     | '/api/movie-download'
+    | '/api/resolve-media'
     | '/api/source-search'
     | '/api/youtube'
     | '/auth/callback'
@@ -614,6 +624,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/api/family-media'
     | '/api/movie-download'
+    | '/api/resolve-media'
     | '/api/source-search'
     | '/api/youtube'
     | '/auth/callback'
@@ -671,6 +682,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/api/family-media'
     | '/api/movie-download'
+    | '/api/resolve-media'
     | '/api/source-search'
     | '/api/youtube'
     | '/auth/callback'
@@ -729,6 +741,7 @@ export interface RootRouteChildren {
   WatchlistRoute: typeof WatchlistRoute
   ApiFamilyMediaRoute: typeof ApiFamilyMediaRoute
   ApiMovieDownloadRoute: typeof ApiMovieDownloadRoute
+  ApiResolveMediaRoute: typeof ApiResolveMediaRoute
   ApiSourceSearchRoute: typeof ApiSourceSearchRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -1033,6 +1046,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMovieDownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/resolve-media': {
+      id: '/api/resolve-media'
+      path: '/api/resolve-media'
+      fullPath: '/api/resolve-media'
+      preLoaderRoute: typeof ApiResolveMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/source-search': {
       id: '/api/source-search'
       path: '/api/source-search'
@@ -1187,6 +1207,7 @@ const rootRouteChildren: RootRouteChildren = {
   WatchlistRoute: WatchlistRoute,
   ApiFamilyMediaRoute: ApiFamilyMediaRoute,
   ApiMovieDownloadRoute: ApiMovieDownloadRoute,
+  ApiResolveMediaRoute: ApiResolveMediaRoute,
   ApiSourceSearchRoute: ApiSourceSearchRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
   AuthCallbackRoute: AuthCallbackRoute,
