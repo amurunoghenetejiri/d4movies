@@ -1,5 +1,5 @@
 /* D4MOVIES offline shell — cache pages & assets while online for offline use */
-const CACHE = "d4movies-shell-v3";
+const CACHE = "d4movies-shell-v9";
 const PRECACHE = [
   "/",
   "/downloads",
@@ -52,11 +52,15 @@ self.addEventListener("fetch", (event) => {
   // Only same-origin
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept media / download APIs (Range requests, large files)
+  // Never intercept media / download / stream APIs (Range requests break if SW caches them)
   if (
     url.pathname.startsWith("/api/movie-download") ||
+    url.pathname.startsWith("/api/family-media") ||
+    url.pathname.startsWith("/api/resolve-media") ||
     url.pathname.startsWith("/api/source-search") ||
-    /\.(mp4|mkv|webm|m3u8)(\?|$)/i.test(url.pathname)
+    url.pathname.startsWith("/api/stream") ||
+    url.pathname.startsWith("/api/") ||
+    /\.(mp4|mkv|webm|m3u8|m4v)(\?|$)/i.test(url.pathname)
   ) {
     return;
   }

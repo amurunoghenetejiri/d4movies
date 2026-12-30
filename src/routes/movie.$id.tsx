@@ -212,19 +212,21 @@ function MovieWatchLayout({
   const playUrl = (activeUrl || sources[0]?.url || m.movieUrl || "").trim();
   useEffect(() => {
     let cancelled = false;
-    setResolvedStream("");
     const raw = (playUrl || "").trim();
-    if (!raw) return;
+    // Always start with a playable URL immediately (proxy for archive.org)
+    const immediate = toPlayableStreamUrl(raw) || raw;
+    setResolvedStream(immediate);
+    if (!raw || !/archive\.org/i.test(raw)) return;
+    // Optional: also try final ia* URL as alternate (stored for retries)
     (async () => {
-      let out = toPlayableStreamUrl(raw);
       try {
-        if (/archive\.org/i.test(raw)) {
-          out = await resolveFinalMediaUrl(raw);
-        }
+        const final = await resolveFinalMediaUrl(raw);
+        if (cancelled || !final) return;
+        // Prefer proxy of original or final — both work; keep immediate unless empty
+        if (!immediate) setResolvedStream(toPlayableStreamUrl(final) || final);
       } catch {
-        /* keep */
+        /* keep immediate */
       }
-      if (!cancelled) setResolvedStream(out || raw);
     })();
     return () => {
       cancelled = true;

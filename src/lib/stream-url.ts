@@ -1,7 +1,7 @@
 /**
- * Resolve a URL the <video> element can play.
- * archive.org is played DIRECTLY (browser follows 302 → ia*.archive.org).
- * Proxying multi‑hundred‑MB files through serverless often fails → "Could not load this stream".
+ * Build a URL the <video> element can play reliably inside D4MOVIES.
+ * archive.org works via same-origin proxy (Range/206) — direct play was flaky
+ * when the service worker or referrer interfered.
  */
 export function toPlayableStreamUrl(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -15,18 +15,18 @@ export function toPlayableStreamUrl(raw: string | null | undefined): string {
 
     const host = u.hostname.toLowerCase();
 
-    // Own R2 / already on archive derivatives → play as-is
-    if (
-      host.includes("r2.dev") ||
-      host.includes("cloudflarestorage.com") ||
-      host === "archive.org" ||
-      host.endsWith(".archive.org")
-    ) {
+    // Public R2 — browser can hit directly
+    if (host.includes("r2.dev") || host.includes("cloudflarestorage.com")) {
       return url;
     }
 
-    // Other direct media files: try same-origin proxy (small/family hosts)
-    if (/\.(mp4|m4v|webm|mov|mkv|m3u8)(\?|$)/i.test(u.pathname)) {
+    // archive.org (+ any other external media file) → same-origin stream proxy
+    if (
+      host === "archive.org" ||
+      host.endsWith(".archive.org") ||
+      /\.(mp4|m4v|webm|mov|mkv|m3u8)(\?|$)/i.test(u.pathname) ||
+      u.pathname.includes("/download/")
+    ) {
       return `/api/family-media?stream=${encodeURIComponent(url)}`;
     }
   } catch {
@@ -35,7 +35,6 @@ export function toPlayableStreamUrl(raw: string | null | undefined): string {
   return url;
 }
 
-/** Follow redirects server-side and return the final media URL (JSON). */
 export async function resolveFinalMediaUrl(sourceUrl: string): Promise<string> {
   try {
     const res = await fetch(`/api/resolve-media?url=${encodeURIComponent(sourceUrl)}`);
