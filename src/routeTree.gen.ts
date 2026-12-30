@@ -48,6 +48,7 @@ import { Route as TrendingRouteImport } from './routes/trending'
 import { Route as TvSeriesRouteImport } from './routes/tv-series'
 import { Route as UploadRouteImport } from './routes/upload'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
+import { Route as AnilistIdRouteImport } from './routes/anilist.$id'
 import { Route as ApiFamilyMediaRouteImport } from './routes/api/family-media'
 import { Route as ApiMovieDownloadRouteImport } from './routes/api/movie-download'
 import { Route as ApiResolveMediaRouteImport } from './routes/api/resolve-media'
@@ -261,6 +262,11 @@ const WatchlistRoute = WatchlistRouteImport.update({
   path: '/watchlist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnilistIdRoute = AnilistIdRouteImport.update({
+  id: '/anilist/$id',
+  path: '/anilist/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFamilyMediaRoute = ApiFamilyMediaRouteImport.update({
   id: '/api/family-media',
   path: '/api/family-media',
@@ -387,6 +393,7 @@ export interface FileRoutesByFullPath {
   '/tv-series': typeof TvSeriesRoute
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
+  '/anilist/$id': typeof AnilistIdRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/resolve-media': typeof ApiResolveMediaRoute
@@ -445,6 +452,7 @@ export interface FileRoutesByTo {
   '/tv-series': typeof TvSeriesRoute
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
+  '/anilist/$id': typeof AnilistIdRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/resolve-media': typeof ApiResolveMediaRoute
@@ -504,6 +512,7 @@ export interface FileRoutesById {
   '/tv-series': typeof TvSeriesRoute
   '/upload': typeof UploadRoute
   '/watchlist': typeof WatchlistRoute
+  '/anilist/$id': typeof AnilistIdRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
   '/api/resolve-media': typeof ApiResolveMediaRoute
@@ -564,6 +573,7 @@ export interface FileRouteTypes {
     | '/tv-series'
     | '/upload'
     | '/watchlist'
+    | '/anilist/$id'
     | '/api/family-media'
     | '/api/movie-download'
     | '/api/resolve-media'
@@ -622,6 +632,7 @@ export interface FileRouteTypes {
     | '/tv-series'
     | '/upload'
     | '/watchlist'
+    | '/anilist/$id'
     | '/api/family-media'
     | '/api/movie-download'
     | '/api/resolve-media'
@@ -680,6 +691,7 @@ export interface FileRouteTypes {
     | '/tv-series'
     | '/upload'
     | '/watchlist'
+    | '/anilist/$id'
     | '/api/family-media'
     | '/api/movie-download'
     | '/api/resolve-media'
@@ -739,6 +751,7 @@ export interface RootRouteChildren {
   TvSeriesRoute: typeof TvSeriesRoute
   UploadRoute: typeof UploadRoute
   WatchlistRoute: typeof WatchlistRoute
+  AnilistIdRoute: typeof AnilistIdRoute
   ApiFamilyMediaRoute: typeof ApiFamilyMediaRoute
   ApiMovieDownloadRoute: typeof ApiMovieDownloadRoute
   ApiResolveMediaRoute: typeof ApiResolveMediaRoute
@@ -1032,6 +1045,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WatchlistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/anilist/$id': {
+      id: '/anilist/$id'
+      path: '/anilist/$id'
+      fullPath: '/anilist/$id'
+      preLoaderRoute: typeof AnilistIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/family-media': {
       id: '/api/family-media'
       path: '/api/family-media'
@@ -1205,6 +1225,7 @@ const rootRouteChildren: RootRouteChildren = {
   TvSeriesRoute: TvSeriesRoute,
   UploadRoute: UploadRoute,
   WatchlistRoute: WatchlistRoute,
+  AnilistIdRoute: AnilistIdRoute,
   ApiFamilyMediaRoute: ApiFamilyMediaRoute,
   ApiMovieDownloadRoute: ApiMovieDownloadRoute,
   ApiResolveMediaRoute: ApiResolveMediaRoute,

@@ -26,30 +26,28 @@ async function tmdbDiscover(
   return mapTmdbToCatalog((data.results ?? []) as unknown as Record<string, unknown>[], kind);
 }
 
-async function fetchAnimeAnilist(): Promise<CatalogItem[]> {
-  const query = `query ($page: Int) {
-    Page(page: $page, perPage: 30) {
-      media(type: ANIME, sort: [TRENDING_DESC, START_DATE_DESC], isAdult: false) {
-        id title { romaji english }
-        coverImage { extraLarge large }
-        averageScore seasonYear episodes genres description format
-      }
+
+async function fetchAnimeAnilistPages(pages = 3): Promise<CatalogItem[]> {
+  const { fetchAnilistAnimePage, fetchAnilistPopularPage } = await import("./anilist");
+  const { mapAnilistToCatalog } = await import("./catalog-categories");
+  const seen = new Set<number>();
+  const out: CatalogItem[] = [];
+  for (let page = 1; page <= pages; page++) {
+    const batch =
+      page <= 2
+        ? await fetchAnilistAnimePage(page, 30)
+        : await fetchAnilistPopularPage(page - 2, 30);
+    for (const m of batch) {
+      if (!m?.id || seen.has(m.id)) continue;
+      seen.add(m.id);
+      out.push(...mapAnilistToCatalog([m as unknown as Record<string, unknown>]));
     }
-  }`;
-  const res = await fetch("https://graphql.anilist.co", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query, variables: { page: 1 } }),
-  });
-  if (!res.ok) throw new Error(`AniList ${res.status}`);
-  const json = (await res.json()) as {
-    data?: { Page?: { media?: Record<string, unknown>[] } };
-  };
-  return mapAnilistToCatalog(json.data?.Page?.media ?? []);
+  }
+  return out;
 }
 
 async function fetchAnimeJikan(): Promise<CatalogItem[]> {
-  const res = await fetch("https://api.jikan.moe/v4/top/anime?filter=airing&limit=25");
+  const res = await fetch("https://api.jikan.moe/v4/top/anime?filter=bypopularity&limit=25");
   if (!res.ok) throw new Error(`Jikan ${res.status}`);
   const json = (await res.json()) as {
     data?: Array<{
@@ -67,14 +65,32 @@ async function fetchAnimeJikan(): Promise<CatalogItem[]> {
     title: a.title_english || a.title,
     year: a.year ?? null,
     rating: a.score ?? 0,
-    poster: a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || "",
-    overview: a.synopsis?.slice(0, 400),
+    poster:
+      a.images?.jpg?.large_image_url ||
+      a.images?.jpg?.image_url ||
+      "",
+    overview: (a.synopsis || "").slice(0, 400),
     type: "Anime" as const,
     playable: false,
-    anilistId: null,
     mediaType: "anime" as const,
   }));
 }
+
+/** Japanese anime — AniList is the primary metadata source. */
+async function fetchAnimeCatalog(): Promise<CatalogItem[]> {
+  try {
+    const items = await fetchAnimeAnilistPages(4);
+    if (items.length > 0) return items;
+  } catch {
+    /* fall through */
+  }
+  try {
+    return await fetchAnimeJikan();
+  } catch {
+    return [];
+  }
+}
+
 
 export async function fetchCatalogSlug(slug: CatalogSlug): Promise<CatalogItem[]> {
   const today = new Date().toISOString().slice(0, 10);

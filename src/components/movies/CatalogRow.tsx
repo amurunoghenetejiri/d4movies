@@ -91,6 +91,13 @@ function CatalogCard({ item }: { item: CatalogItem }) {
       </Link>
     );
   }
+  if (item.anilistId) {
+    return (
+      <Link to="/anilist/$id" params={{ id: String(item.anilistId) }} className={className}>
+        {body}
+      </Link>
+    );
+  }
   if (item.tmdbId) {
     return (
       <Link
@@ -103,7 +110,6 @@ function CatalogCard({ item }: { item: CatalogItem }) {
       </Link>
     );
   }
-  // Anilist / Jikan without TMDB id — open search so user still gets results
   return (
     <Link to="/search" search={{ q: item.title }} className={className}>
       {body}

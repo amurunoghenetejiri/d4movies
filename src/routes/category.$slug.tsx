@@ -99,9 +99,11 @@ function GridCard({ item }: { item: CatalogItem }) {
   const href =
     item.playable && item.localId
       ? `/movie/${item.localId}`
-      : item.tmdbId
-        ? `/tmdb/${item.tmdbId}`
-        : `/search?q=${encodeURIComponent(item.title)}`;
+      : item.anilistId
+        ? `/anilist/${item.anilistId}`
+        : item.tmdbId
+          ? `/tmdb/${item.tmdbId}`
+          : `/search?q=${encodeURIComponent(item.title)}`;
 
   return (
     <Link to={href} className="group block">
