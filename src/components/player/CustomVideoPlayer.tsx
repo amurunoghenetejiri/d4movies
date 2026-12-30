@@ -560,7 +560,9 @@ export function CustomVideoPlayer({
           src={src || undefined}
           poster={poster}
           playsInline
-          preload="metadata"
+          preload="auto"
+          referrerPolicy="no-referrer"
+          controlsList="nodownload"
           className={`h-full w-full bg-black ${objectFit}`}
         >
           {subtitleUrl && (

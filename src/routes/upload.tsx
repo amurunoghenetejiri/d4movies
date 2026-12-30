@@ -548,22 +548,27 @@ function UploadPage() {
           <div className="glass rounded-2xl p-4 space-y-3">
             <div className="font-semibold text-sm">Direct stream / download link</div>
             <p className="text-xs text-muted-foreground">Paste the host URL (e.g. Ninja rocks / CDN .mkv). Users will play and download from this link.</p>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label className="text-xs">Quality</Label>
-                <select
-                  value={sourceQuality}
-                  onChange={(e) => setSourceQuality(e.target.value as SourceQuality)}
-                  className="mt-1 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
-                >
-                  {QUALITY_OPTIONS.map((q) => (
-                    <option key={q} value={q} className="bg-background">{q}</option>
-                  ))}
-                </select>
+            <div>
+              <Label className="text-xs">Quality for this link</Label>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {QUALITY_OPTIONS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => setSourceQuality(q)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold border transition ${
+                      sourceQuality === q
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-white/5 border-white/15 text-muted-foreground"
+                    }`}
+                  >
+                    {q}
+                  </button>
+                ))}
               </div>
-              <div className="col-span-1 flex items-end">
-                <p className="text-[11px] text-muted-foreground">Same quality cannot be added twice for one title.</p>
-              </div>
+              <p className="text-[11px] text-muted-foreground mt-1.5">
+                Tap quality, paste URL, then Add link. Repeat for 480p / 720p / 1080p / 4K.
+              </p>
             </div>
             <Input
               value={directUrl}
@@ -578,6 +583,10 @@ function UploadPage() {
                 No login needed for links · add all episodes then Publish
               </span>
             </div>
+            
+            {title.trim().length > 2 && (
+              <ExistingQualitiesHint title={title} tmdbId={externalRef?.id} />
+            )}
             {pendingSources.length > 0 && (
               <div className="mt-2 space-y-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-2">
                 <div className="text-[11px] font-semibold text-muted-foreground px-1">
@@ -767,6 +776,49 @@ function FileDrop({
           e.target.value = "";
         }}
       />
+    </div>
+  );
+}
+
+
+function ExistingQualitiesHint({ title, tmdbId }: { title: string; tmdbId?: number }) {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { supabase } = await import("@/integrations/supabase/client");
+        let q = supabase.from("movies").select("id, title").ilike("title", `%${title.trim()}%`).limit(5);
+        const { data: movies } = await q;
+        if (!movies?.length) {
+          if (!cancelled) setText(null);
+          return;
+        }
+        const ids = movies.map((m) => m.id);
+        const { data: sources } = await supabase
+          .from("movie_sources")
+          .select("quality, movie_id")
+          .in("movie_id", ids);
+        const qs = Array.from(new Set((sources || []).map((s) => s.quality).filter(Boolean)));
+        if (!cancelled) {
+          setText(
+            qs.length
+              ? `Already on D4MOVIES: ${qs.join(", ")} — add other qualities only`
+              : "A title with this name exists — you can add more quality links",
+          );
+        }
+      } catch {
+        if (!cancelled) setText(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [title, tmdbId]);
+  if (!text) return null;
+  return (
+    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+      {text}
     </div>
   );
 }

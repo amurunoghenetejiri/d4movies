@@ -14,7 +14,7 @@ import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
 import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
-import { findGuestDownload, subscribeGuestDownloads } from "@/lib/guest-downloads";
+import { findGuestDownload, subscribeGuestDownloads, enqueueGuestDownload } from "@/lib/guest-downloads";
 import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
@@ -198,6 +198,8 @@ function MovieWatchLayout({
   const [showTrailer, setShowTrailer] = useState(false);
   const [season, setSeason] = useState<number | "all">("all");
   const [activeUrl, setActiveUrl] = useState(() => sources[0]?.url || m.movieUrl || "");
+  const [showDlSheet, setShowDlSheet] = useState(false);
+  const [dlSelected, setDlSelected] = useState<Record<string, boolean>>({});
   const [dlTick, setDlTick] = useState(0);
   useEffect(() => subscribeGuestDownloads(() => setDlTick((x) => x + 1)), []);
   // Always pick the correct stream when navigating between movies (More like this / You may also like)
@@ -205,7 +207,28 @@ function MovieWatchLayout({
     setActiveUrl(sources[0]?.url || m.movieUrl || "");
     setSeason("all");
   }, [m.id, m.movieUrl, sources]);
-  const playUrl = activeUrl || sources[0]?.url || m.movieUrl || "";
+  const playUrl = (activeUrl || sources[0]?.url || m.movieUrl || "").trim();
+  // Group sources by quality for download sheet
+  const qualityOptions = (() => {
+    const map = new Map<string, typeof sources>();
+    for (const s of sources) {
+      const q = (s.quality || "HD").toUpperCase();
+      const list = map.get(q) || [];
+      list.push(s);
+      map.set(q, list);
+    }
+    if (!map.size && m.movieUrl) {
+      map.set((m.quality || "HD").toString().toUpperCase(), [{
+        id: "main",
+        url: m.movieUrl,
+        quality: m.quality || "HD",
+        label: m.quality || "HD",
+        season: null,
+        episode: null,
+      } as any]);
+    }
+    return map;
+  })();
   const seasonsFromSources = Array.from(
     new Set(sources.map((s) => s.season).filter((s): s is number => s != null && s > 0)),
   ).sort((a, b) => a - b);
@@ -261,38 +284,53 @@ function MovieWatchLayout({
   void dlTick; // re-render when guest downloads change
 
   const download = () => {
-    const url = playUrl || m.movieUrl;
-    if (!url) {
+    const hasAny = sources.length > 0 || !!m.movieUrl;
+    if (!hasAny) {
       toast.error("No download link yet");
       return;
     }
-    if (existingDl?.status === "ready") {
-      toast.message("Already downloaded — open Downloads to play or save.");
-      window.location.assign("/downloads?tab=completed");
-      return;
+    // Pre-select current quality / episode
+    const initial: Record<string, boolean> = {};
+    for (const s of sources) {
+      const key = s.id || s.url;
+      if (s.url === playUrl) initial[key] = true;
     }
-    if (existingDl && (existingDl.status === "downloading" || existingDl.status === "queued" || existingDl.status === "paused")) {
-      toast.message("Already in your download queue");
-      window.location.assign("/downloads?tab=downloading");
-      return;
-    }
-    const payload = {
-      start: "1",
-      title: m.title || "Movie",
-      url,
-      poster: m.poster || m.backdrop || "",
-      year: String(m.year || ""),
-      quality: dlQuality,
-      movieId: m.id || "",
-    };
-    try {
-      sessionStorage.setItem("d4_pending_download", JSON.stringify(payload));
-    } catch {
-      /* ignore */
-    }
-    const params = new URLSearchParams(payload);
-    window.location.assign(`/downloads?${params.toString()}`);
+    if (!sources.length && m.movieUrl) initial["main"] = true;
+    setDlSelected(Object.keys(initial).length ? initial : {});
+    setShowDlSheet(true);
   };
+
+  const confirmDownloads = () => {
+    const picked = sources.filter((s) => dlSelected[s.id || s.url]);
+    const list =
+      picked.length > 0
+        ? picked
+        : m.movieUrl && dlSelected["main"]
+          ? [{ id: "main", url: m.movieUrl, quality: m.quality || "HD", label: "Main", season: null, episode: null } as any]
+          : [];
+    if (!list.length) {
+      toast.error("Select at least one quality or episode");
+      return;
+    }
+    for (const s of list) {
+      enqueueGuestDownload({
+        title:
+          s.season != null && s.episode != null
+            ? `${m.title} S${String(s.season).padStart(2, "0")}E${String(s.episode).padStart(2, "0")}`
+            : m.title,
+        poster: m.poster,
+        year: m.year,
+        quality: s.quality || m.quality || "HD",
+        sourceUrl: s.url,
+        movieId: m.id,
+      });
+    }
+    setShowDlSheet(false);
+    toast.success(list.length > 1 ? `Queued ${list.length} downloads` : "Download started");
+    window.location.assign("/downloads?tab=downloading");
+  };
+
+
 
   return (
     <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
@@ -484,6 +522,89 @@ function MovieWatchLayout({
           loading={genreFeed.isLoading}
         />
       </div>
+
+      
+      {showDlSheet && (
+        <div className="fixed inset-0 z-[90] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setShowDlSheet(false)}>
+          <div
+            className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-[#121212] border border-white/10 p-4 max-h-[80vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-base">Download</h3>
+              <button type="button" className="text-sm text-muted-foreground" onClick={() => setShowDlSheet(false)}>Close</button>
+            </div>
+            <p className="text-xs text-muted-foreground mb-3">Select quality / episodes to download. Size shown when known.</p>
+            {sources.length > 0 ? (
+              <>
+                <div className="flex gap-2 mb-2">
+                  <button
+                    type="button"
+                    className="text-xs rounded-full px-3 py-1 bg-primary/20 text-primary"
+                    onClick={() => {
+                      const all: Record<string, boolean> = {};
+                      sources.forEach((s) => { all[s.id || s.url] = true; });
+                      setDlSelected(all);
+                    }}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="text-xs rounded-full px-3 py-1 bg-white/10"
+                    onClick={() => setDlSelected({})}
+                  >
+                    Clear
+                  </button>
+                </div>
+                <ul className="space-y-1.5">
+                  {sources.map((s) => {
+                    const key = s.id || s.url;
+                    const label =
+                      s.season != null && s.episode != null
+                        ? `S${String(s.season).padStart(2, "0")}E${String(s.episode).padStart(2, "0")} · ${s.quality || "HD"}`
+                        : `${s.quality || s.label || "HD"}`;
+                    return (
+                      <li key={key}>
+                        <label className="flex items-center gap-3 rounded-xl border border-white/10 px-3 py-2.5 cursor-pointer hover:bg-white/5">
+                          <input
+                            type="checkbox"
+                            checked={!!dlSelected[key]}
+                            onChange={(e) => setDlSelected((prev) => ({ ...prev, [key]: e.target.checked }))}
+                            className="size-4 accent-primary"
+                          />
+                          <span className="flex-1 text-sm font-medium">{label}</span>
+                          <span className="text-[10px] text-muted-foreground uppercase">{s.quality || "HD"}</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <label className="flex items-center gap-3 rounded-xl border border-white/10 px-3 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={!!dlSelected["main"]}
+                  onChange={(e) => setDlSelected({ main: e.target.checked })}
+                  className="size-4 accent-primary"
+                />
+                <span className="text-sm font-medium">{(m.quality || "HD").toString()}</span>
+              </label>
+            )}
+            {m.subtitleUrl && (
+              <p className="mt-3 text-[11px] text-muted-foreground">Subtitles available on stream · file download includes video source only</p>
+            )}
+            <button
+              type="button"
+              className="mt-4 w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground"
+              onClick={confirmDownloads}
+            >
+              Download selected
+            </button>
+          </div>
+        </div>
+      )}
 
       {showTrailer && m.trailerUrl && (
         <div

@@ -7,8 +7,7 @@ import {
   Info, ExternalLink, Star,
 } from "lucide-react";
 import {
-  pickD4MoviesSaveFolder,
-  listGuestDownloads,
+    listGuestDownloads,
   removeGuestDownload,
   subscribeGuestDownloads,
   enqueueGuestDownload,
@@ -234,32 +233,45 @@ function Downloads() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-6xl px-3 sm:px-4 pb-28 pt-16">
+      <div className="mx-auto w-full max-w-6xl px-3 sm:px-4 pb-28 pt-14">
         {/* Compact header + segment tabs */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight">Downloads</h1>
-            <div className="flex items-center gap-2">
+        <div className="mb-2 pt-1">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h1 className="text-lg font-bold text-white tracking-tight">Downloads</h1>
+            {selectMode ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="text-[11px] font-medium text-primary"
+                  onClick={() => {
+                    const ids = filtered.map((i) => i.id);
+                    setSelectedIds(new Set(ids));
+                  }}
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  className="text-[11px] text-muted-foreground"
+                  onClick={() => {
+                    setSelectMode(false);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                className="text-[11px] font-medium text-primary px-2.5 py-1 rounded-full border border-primary/30 bg-primary/10"
-                onClick={() => {
-                  void (async () => {
-                    const ok = await pickD4MoviesSaveFolder();
-                    if (ok) toast.success("Folder set — finished movies save into d4movies/");
-                    else toast.message("Using browser Downloads folder (folder pick not available or cancelled)");
-                  })();
-                }}
+                className="text-[11px] text-muted-foreground"
+                onClick={() => setSelectMode(true)}
               >
-                Save folder
+                Select
               </button>
-              <span className="text-[11px] text-muted-foreground">
-                {items.filter((i) => i.status === "ready").length} saved ·{" "}
-                {items.filter((i) => i.status === "downloading" || i.status === "queued" || i.status === "paused").length} active
-              </span>
-            </div>
+            )}
           </div>
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10">
+          <div className="grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-white/[0.06] border border-white/10">
             {(
               [
                 ["downloading", "Downloading"],
@@ -278,7 +290,7 @@ function Downloads() {
                   key={id}
                   type="button"
                   onClick={() => setTab(id)}
-                  className={`rounded-lg py-2 text-xs sm:text-sm font-semibold transition ${
+                  className={`rounded-md py-1.5 text-xs font-semibold transition ${
                     tab === id
                       ? "bg-primary text-primary-foreground shadow"
                       : "text-muted-foreground"
@@ -290,10 +302,49 @@ function Downloads() {
               );
             })}
           </div>
+          {selectMode && selectedIds.size > 0 && (
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-white/10 py-2 text-xs font-semibold"
+                onClick={() => {
+                  void (async () => {
+                    for (const id of selectedIds) {
+                      const it = items.find((x) => x.id === id);
+                      if (!it || it.status !== "ready") continue;
+                      const url = await getPlayableGuestUrl(it.id);
+                      if (!url) continue;
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = it.fileName || `${it.title}.mp4`;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                    }
+                    toast.success("Saving to phone…");
+                  })();
+                }}
+              >
+                Save to phone
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-red-500/20 text-red-300 py-2 text-xs font-semibold"
+                onClick={() => {
+                  for (const id of selectedIds) removeGuestDownload(id);
+                  setSelectedIds(new Set());
+                  setSelectMode(false);
+                  toast.message("Deleted");
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          )}
         </div>
 
         {/* List */}
-        <div className="space-y-3">
+        <div className="space-y-1.5">
           {filtered.length === 0 && (
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center text-muted-foreground">
               <Download className="mx-auto size-10 opacity-40 mb-3" />
@@ -312,6 +363,20 @@ function Downloads() {
               menuOpen={menuId === it.id}
               onMenu={() => setMenuId(menuId === it.id ? null : it.id)}
               onCloseMenu={() => setMenuId(null)}
+              selectMode={selectMode}
+              selected={selectedIds.has(it.id)}
+              onToggleSelect={() => {
+                setSelectedIds((prev) => {
+                  const n = new Set(prev);
+                  if (n.has(it.id)) n.delete(it.id);
+                  else n.add(it.id);
+                  return n;
+                });
+              }}
+              onLongPress={() => {
+                setSelectMode(true);
+                setSelectedIds((prev) => new Set(prev).add(it.id));
+              }}
             />
           ))}
         </div>
@@ -383,11 +448,19 @@ function DownloadCard({
   menuOpen,
   onMenu,
   onCloseMenu,
+  selectMode,
+  selected,
+  onToggleSelect,
+  onLongPress,
 }: {
   item: GuestDownload;
   menuOpen: boolean;
   onMenu: () => void;
   onCloseMenu: () => void;
+  selectMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+  onLongPress?: () => void;
 }) {
   const pct = Math.max(0, Math.min(100, item.progress));
   const remaining =
@@ -397,8 +470,21 @@ function DownloadCard({
   const active = item.status === "downloading" || item.status === "queued" || item.status === "paused";
   const readyList = listGuestDownloads().filter((d) => d.status === "ready").map((d) => d.id);
 
+  const longTimer = { current: 0 as any };
   return (
-    <div className="relative rounded-xl sm:rounded-2xl border border-white/10 bg-white/[0.04] p-2 sm:p-3 flex gap-2 sm:gap-3">
+    <div
+      className={`relative rounded-lg border p-1.5 sm:p-2 flex gap-2 ${
+        selected ? "border-primary/50 bg-primary/10" : "border-white/10 bg-white/[0.04]"
+      }`}
+      onPointerDown={() => {
+        longTimer.current = window.setTimeout(() => onLongPress?.(), 450);
+      }}
+      onPointerUp={() => clearTimeout(longTimer.current)}
+      onPointerLeave={() => clearTimeout(longTimer.current)}
+      onClick={() => {
+        if (selectMode) onToggleSelect?.();
+      }}
+    >
       {/* Poster with play-while-download */}
       <div className="relative w-[56px] h-[80px] sm:w-[72px] sm:h-[100px] rounded-lg sm:rounded-xl overflow-hidden bg-muted shrink-0">
         {item.poster ? (

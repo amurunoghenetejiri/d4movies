@@ -158,10 +158,15 @@ export const Route = createFileRoute("/api/family-media")({
         const range = request.headers.get("range");
         const headers = new Headers({
           "User-Agent":
-            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
           Accept: "*/*",
-          Referer: source.origin + "/",
         });
+        // archive.org and some hosts reject foreign referrers — omit or use their origin
+        if (source.hostname.includes("archive.org")) {
+          headers.set("Referer", "https://archive.org/");
+        } else {
+          headers.set("Referer", source.origin + "/");
+        }
         if (range) headers.set("Range", range);
 
         let upstream: Response;
