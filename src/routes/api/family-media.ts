@@ -156,24 +156,49 @@ export const Route = createFileRoute("/api/family-media")({
         }
 
         const range = request.headers.get("range");
-        const headers = new Headers({
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          Accept: "*/*",
-        });
-        // archive.org and some hosts reject foreign referrers — omit or use their origin
-        if (source.hostname.includes("archive.org")) {
-          headers.set("Referer", "https://archive.org/");
-        } else {
-          headers.set("Referer", source.origin + "/");
-        }
-        if (range) headers.set("Range", range);
+        const buildHeaders = (url: URL) => {
+          const headers = new Headers({
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            Accept: "*/*",
+            "Accept-Encoding": "identity",
+          });
+          if (url.hostname.includes("archive.org")) {
+            headers.set("Referer", "https://archive.org/");
+          } else {
+            headers.set("Referer", url.origin + "/");
+          }
+          if (range) headers.set("Range", range);
+          return headers;
+        };
 
-        let upstream: Response;
+        // Follow redirects manually (archive.org → ia*.archive.org)
+        let upstream: Response | null = null;
+        let current = source.toString();
         try {
-          upstream = await fetch(source.toString(), { headers, redirect: "follow" });
+          for (let i = 0; i < 6; i++) {
+            const curUrl = new URL(current);
+            if (isBlockedHost(curUrl.hostname)) {
+              return new Response("Host not allowed", { status: 403 });
+            }
+            const res = await fetch(current, {
+              headers: buildHeaders(curUrl),
+              redirect: "manual",
+            });
+            if (res.status >= 300 && res.status < 400) {
+              const loc = res.headers.get("location");
+              if (!loc) break;
+              current = new URL(loc, current).toString();
+              continue;
+            }
+            upstream = res;
+            break;
+          }
         } catch {
           return new Response("Could not reach media host", { status: 502 });
+        }
+        if (!upstream) {
+          return new Response("Too many redirects", { status: 502 });
         }
         if (!upstream.ok && upstream.status !== 206) {
           return new Response("Media unavailable", { status: upstream.status >= 400 ? upstream.status : 502 });

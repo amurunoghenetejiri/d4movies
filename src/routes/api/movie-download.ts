@@ -30,16 +30,20 @@ export const Route = createFileRoute("/api/movie-download")({
           return new Response("The movie file URL is invalid.", { status: 400 });
         }
 
-        const validPath = /^\/movies\/[A-Za-z0-9._/-]+\.(mp4|mkv|webm|m4v)$/i.test(source.pathname);
+        const isR2 =
+          source.hostname === APPROVED_R2_HOST &&
+          /^\/movies\/[A-Za-z0-9._/-]+\.(mp4|mkv|webm|m4v)$/i.test(source.pathname);
+        const isArchive =
+          (source.hostname === "archive.org" || source.hostname.endsWith(".archive.org")) &&
+          (/\.(mp4|mkv|webm|m4v)(\?|$)/i.test(source.pathname) || source.pathname.includes("/download/"));
         const invalidSegment = source.pathname.split("/").some((part) => part === "." || part === "..");
         if (
           source.protocol !== "https:" ||
-          source.hostname !== APPROVED_R2_HOST ||
           source.port !== "" ||
           source.username ||
           source.password ||
-          !validPath ||
-          invalidSegment
+          invalidSegment ||
+          (!isR2 && !isArchive)
         ) {
           return new Response("This movie source is not available for download.", { status: 403 });
         }
@@ -47,6 +51,9 @@ export const Route = createFileRoute("/api/movie-download")({
         const range = request.headers.get("range");
         const upstreamHeaders = new Headers();
         if (range) upstreamHeaders.set("range", range);
+        upstreamHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+        upstreamHeaders.set("Accept", "*/*");
+        if (isArchive) upstreamHeaders.set("Referer", "https://archive.org/");
         const ifRange = request.headers.get("if-range");
         if (ifRange) upstreamHeaders.set("if-range", ifRange);
 

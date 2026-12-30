@@ -1,3 +1,4 @@
+import { toPlayableStreamUrl } from "@/lib/stream-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { CustomVideoPlayer } from "@/components/player/CustomVideoPlayer";
@@ -159,7 +160,7 @@ function WatchPage() {
     <div className="min-h-screen bg-background w-full">
       <CustomVideoPlayer
         sticky={false}
-        src={stream || ""}
+        src={toPlayableStreamUrl(stream) || stream || ""}
         poster={m?.backdrop || m?.poster || downloaded.find((d) => d.id === blobId)?.poster}
         title={`${m?.title || titleQ || "Movie"}${partialPct ? ` · ${partialPct}% available` : ""}`}
         episodeLabel={

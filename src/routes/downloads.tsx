@@ -170,6 +170,8 @@ function Downloads() {
     return "downloading";
   });
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const allMovies = useAllMovies();
 
   useEffect(() => {

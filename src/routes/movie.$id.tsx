@@ -14,6 +14,7 @@ import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
 import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
+import { toPlayableStreamUrl } from "@/lib/stream-url";
 import { findGuestDownload, subscribeGuestDownloads, enqueueGuestDownload } from "@/lib/guest-downloads";
 import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
@@ -338,7 +339,7 @@ function MovieWatchLayout({
       <CustomVideoPlayer
         key={`${m.id}-${playUrl}`}
         sticky
-        src={playUrl || ""}
+        src={toPlayableStreamUrl(playUrl) || ""}
         poster={m.backdrop || m.poster}
         title={m.title}
         episodeLabel={

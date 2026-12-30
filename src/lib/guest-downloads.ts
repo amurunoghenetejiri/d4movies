@@ -102,7 +102,7 @@ function playableMime(_fileName: string) {
 function proxyUrl(sourceUrl: string, fileName: string) {
   try {
     const u = new URL(sourceUrl, typeof window !== "undefined" ? window.location.origin : "https://local");
-    if (u.hostname.includes("r2.dev")) {
+    if (u.hostname.includes("r2.dev") || u.hostname.includes("archive.org")) {
       const params = new URLSearchParams({ url: sourceUrl, filename: fileName });
       return `/api/movie-download?${params.toString()}`;
     }
