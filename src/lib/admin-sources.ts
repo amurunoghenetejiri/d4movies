@@ -266,55 +266,80 @@ export async function syncFamilySourcesToCloud(): Promise<{ ok: boolean; message
  * Search all family sources for a title and return the best media URL for download/play.
  * Used when a movie has no uploaded file yet.
  */
+export type FamilyMediaHit = {
+  mediaUrl: string;
+  title: string;
+  poster?: string;
+  sourceName: string;
+  pageUrl?: string;
+};
+
+/**
+ * Search family sources for a title. Digs into result pages when .mp4 is not exposed
+ * on the listing (via /api/family-media?resolve=).
+ * onStatus: optional UI callback e.g. "Loading from Brother's site…"
+ */
 export async function findFamilyMediaForTitle(
   title: string,
-): Promise<{ mediaUrl: string; title: string; poster?: string; sourceName: string } | null> {
+  onStatus?: (msg: string) => void,
+): Promise<FamilyMediaHit | null> {
   const q = title.trim();
   if (!q) return null;
 
-  // Temporarily search using shared + local sources
-  const shared = await loadSharedFamilySources();
-  if (!shared.length) {
-    // still try searchAdminSourcesFirst with local only
-    const { hits } = await searchAdminSourcesFirst(q);
-    const best = hits.find((h) => h.mediaUrl) || hits.find((h) => h.movieSlug);
-    if (!best?.mediaUrl) return null;
-    return {
-      mediaUrl: best.mediaUrl,
-      title: best.title || q,
-      poster: best.poster,
-      sourceName: best.sourceName,
-    };
-  }
-
-  // Use searchAdminSourcesFirst but inject sources into storage briefly is messy —
-  // call search with each shared source via same logic as searchAdminSourcesFirst
-  const { hits, errors } = await searchAdminSourcesFirst(q);
+  onStatus?.("Searching family sources…");
+  const { hits, errors, winner } = await searchAdminSourcesFirst(q);
   void errors;
-  // Prefer exact/close title match with mediaUrl
+
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const nq = norm(q);
-  const scored = hits
-    .filter((h) => h.mediaUrl)
-    .map((h) => {
-      const nt = norm(h.title);
-      let score = 0;
-      if (nt === nq) score = 100;
-      else if (nt.includes(nq) || nq.includes(nt)) score = 70;
-      else {
-        const qw = nq.split(" ").filter(Boolean);
-        score = qw.filter((w) => nt.includes(w)).length * 10;
-      }
-      return { h, score };
-    })
-    .sort((a, b) => b.score - a.score);
-
-  const best = scored[0]?.h || hits.find((h) => h.mediaUrl);
-  if (!best?.mediaUrl) return null;
-  return {
-    mediaUrl: best.mediaUrl,
-    title: best.title || q,
-    poster: best.poster,
-    sourceName: best.sourceName,
+  const scoreHit = (title: string) => {
+    const nt = norm(title);
+    if (nt === nq) return 100;
+    if (nt.includes(nq) || nq.includes(nt)) return 70;
+    const qw = nq.split(" ").filter(Boolean);
+    return qw.filter((w) => nt.includes(w)).length * 10;
   };
+
+  const ranked = [...hits].sort((a, b) => {
+    const am = a.mediaUrl ? 0 : 1;
+    const bm = b.mediaUrl ? 0 : 1;
+    if (am !== bm) return am - bm;
+    return scoreHit(b.title) - scoreHit(a.title);
+  });
+
+  for (const h of ranked) {
+    const srcName = h.sourceName || winner?.name || "family source";
+    if (h.mediaUrl) {
+      onStatus?.(`Loading from ${srcName}…`);
+      return {
+        mediaUrl: h.mediaUrl,
+        title: h.title || q,
+        poster: h.poster,
+        sourceName: srcName,
+        pageUrl: h.url,
+      };
+    }
+    // Page hit only — dig for embedded / JS / nested video URL
+    if (h.url) {
+      onStatus?.(`Loading from ${srcName}…`);
+      try {
+        const res = await fetch(`/api/family-media?resolve=${encodeURIComponent(h.url)}`);
+        const data = (await res.json()) as { mediaUrl?: string; error?: string };
+        if (data.mediaUrl) {
+          return {
+            mediaUrl: data.mediaUrl,
+            title: h.title || q,
+            poster: h.poster,
+            sourceName: srcName,
+            pageUrl: h.url,
+          };
+        }
+      } catch {
+        /* try next hit */
+      }
+    }
+  }
+
+  onStatus?.("");
+  return null;
 }

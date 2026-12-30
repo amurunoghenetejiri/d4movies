@@ -202,6 +202,8 @@ function MovieWatchLayout({
   const [activeUrl, setActiveUrl] = useState(() => sources[0]?.url || m.movieUrl || "");
   const [showDlSheet, setShowDlSheet] = useState(false);
   const [resolvedStream, setResolvedStream] = useState("");
+  const [familyStatus, setFamilyStatus] = useState("");
+  const [familyBusy, setFamilyBusy] = useState(false);
   const [dlSelected, setDlSelected] = useState<Record<string, boolean>>({});
   const [dlTick, setDlTick] = useState(0);
   useEffect(() => subscribeGuestDownloads(() => setDlTick((x) => x + 1)), []);
@@ -312,15 +314,19 @@ function MovieWatchLayout({
   const download = () => {
     const hasAny = sources.length > 0 || !!m.movieUrl;
     if (!hasAny) {
-      // No uploaded file — search Admin family sources by title
       void (async () => {
-        toast.message("Searching family sources…");
+        setFamilyBusy(true);
+        setFamilyStatus("Searching family sources…");
         try {
-          const hit = await findFamilyMediaForTitle(m.title);
+          const hit = await findFamilyMediaForTitle(m.title, (msg) => {
+            if (msg) setFamilyStatus(msg);
+          });
           if (!hit?.mediaUrl) {
-            toast.error("No file on your family sources for this title");
+            toast.error("Could not find a playable video on your family sources for this title");
+            setFamilyStatus("");
             return;
           }
+          setFamilyStatus(`Loading from ${hit.sourceName}…`);
           enqueueGuestDownload({
             title: hit.title || m.title,
             sourceUrl: hit.mediaUrl,
@@ -328,10 +334,13 @@ function MovieWatchLayout({
             poster: hit.poster || m.poster,
             movieId: m.id,
           });
-          toast.success(`Found on ${hit.sourceName} — downloading…`);
+          toast.success(`Loading from ${hit.sourceName} — download started`);
           window.location.assign("/downloads?tab=downloading");
         } catch (e: any) {
           toast.error(e?.message || "Family source search failed");
+          setFamilyStatus("");
+        } finally {
+          setFamilyBusy(false);
         }
       })();
       return;
@@ -379,11 +388,46 @@ function MovieWatchLayout({
 
 
 
+  const playFromFamily = () => {
+    void (async () => {
+      setFamilyBusy(true);
+      setFamilyStatus("Searching family sources…");
+      try {
+        const hit = await findFamilyMediaForTitle(m.title, (msg) => {
+          if (msg) setFamilyStatus(msg);
+        });
+        if (!hit?.mediaUrl) {
+          toast.error("Could not find a playable video on your family sources");
+          setFamilyStatus("");
+          return;
+        }
+        setFamilyStatus(`Loading from ${hit.sourceName}…`);
+        const playSrc = toPlayableStreamUrl(hit.mediaUrl) || hit.mediaUrl;
+        setResolvedStream(playSrc);
+        toast.success(`Playing from ${hit.sourceName}`);
+        setFamilyStatus(`Playing from ${hit.sourceName}`);
+        setTimeout(() => setFamilyStatus(""), 2500);
+      } catch (e: any) {
+        toast.error(e?.message || "Could not load from family sources");
+        setFamilyStatus("");
+      } finally {
+        setFamilyBusy(false);
+      }
+    })();
+  };
+
   return (
     <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
       {/* Sticky player stays at top; no spacer = no black gap */}
+      {(familyBusy || familyStatus) && (
+        <div className="fixed top-[max(3.5rem,env(safe-area-inset-top))] left-0 right-0 z-[60] flex justify-center pointer-events-none px-3">
+          <div className="rounded-full bg-black/80 border border-white/15 px-4 py-2 text-xs sm:text-sm text-white shadow-lg backdrop-blur-md max-w-[92vw] truncate">
+            {familyStatus || "Loading from family source…"}
+          </div>
+        </div>
+      )}
       <CustomVideoPlayer
-        key={`${m.id}-${playUrl}`}
+        key={`${m.id}-${resolvedStream || playUrl}`}
         sticky
         src={resolvedStream || toPlayableStreamUrl(playUrl) || playUrl || ""}
         poster={m.backdrop || m.poster}
@@ -489,19 +533,33 @@ function MovieWatchLayout({
           <Button size="sm" variant="ghost" className="rounded-full h-8 text-xs" onClick={share}>
             <Share2 className="size-3.5" /> Share
           </Button>
+          {!(playUrl || m.movieUrl) && (
+            <Button
+              size="sm"
+              className="rounded-full h-8 text-xs glow-emerald"
+              disabled={familyBusy}
+              onClick={playFromFamily}
+            >
+              <PlayCircle className="size-3.5" />
+              {familyBusy ? "Loading…" : "Play from family sources"}
+            </Button>
+          )}
           <Button
             size="sm"
             className={`rounded-full h-8 text-xs ${existingDl?.status === "ready" ? "bg-white/10 text-primary border border-primary/40" : "glow-emerald"}`}
+            disabled={familyBusy}
             onClick={download}
           >
             <Download className="size-3.5" />
-            {existingDl?.status === "ready"
-              ? "Downloaded"
-              : existingDl?.status === "downloading" || existingDl?.status === "queued"
-                ? "Downloading…"
-                : existingDl?.status === "paused" || existingDl?.status === "error"
-                  ? "Resume download"
-                  : "Download"}
+            {familyBusy && !(sources.length > 0 || m.movieUrl)
+              ? (familyStatus || "Loading…")
+              : existingDl?.status === "ready"
+                ? "Downloaded"
+                : existingDl?.status === "downloading" || existingDl?.status === "queued"
+                  ? "Downloading…"
+                  : existingDl?.status === "paused" || existingDl?.status === "error"
+                    ? "Resume download"
+                    : "Download"}
           </Button>
         </div>
 

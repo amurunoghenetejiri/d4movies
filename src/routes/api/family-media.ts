@@ -20,26 +20,49 @@ function isBlockedHost(hostname: string) {
   return false;
 }
 
+function isPlayableHref(href: string) {
+  if (isMediaHref(href)) return true;
+  if (/\.m3u8(\?|#|$)/i.test(href)) return true;
+  // Common CMS / host paths that often stream even without extension in the path
+  if (/\/(uploads?|media|videos?|files?|download|stream)\//i.test(href) && /\.(mp4|webm|m4v|mov|mkv|m3u8)/i.test(href))
+    return true;
+  return false;
+}
+
 function extractMediaUrls(html: string, base: string): string[] {
   const found: string[] = [];
   const push = (raw?: string | null) => {
     if (!raw) return;
-    const full = absUrl(base, raw.trim());
+    let s = raw.trim().replace(/\\\//g, "/");
+    if (!s || s.startsWith("blob:") || s.startsWith("data:")) return;
+    const full = absUrl(base, s);
     if (!full || found.includes(full)) return;
-    if (isMediaHref(full) || /\/download\/|\/media\/|\/uploads?\//i.test(full)) found.push(full);
+    if (isPlayableHref(full) || isMediaHref(full)) found.push(full);
   };
 
+  // <video src> / <source src>
   for (const m of html.matchAll(/<(?:video|source)[^>]+src=["']([^"']+)["']/gi)) push(m[1]);
+  // data-* video attributes
+  for (const m of html.matchAll(/data-(?:src|video|file|mp4|url|stream|media)=["']([^"']+)["']/gi)) push(m[1]);
+  // og:video
   for (const m of html.matchAll(/property=["']og:video(?::url)?["'][^>]*content=["']([^"']+)["']/gi))
     push(m[1]);
   for (const m of html.matchAll(/content=["']([^"']+)["'][^>]*property=["']og:video(?::url)?["']/gi))
     push(m[1]);
-  for (const m of html.matchAll(/(?:href|src|data-src|data-url|data-video)=["']([^"']+)["']/gi)) {
-    if (isMediaHref(m[1]) || /\/uploads?\/|\/media\//i.test(m[1])) push(m[1]);
-  }
-  // file: "...." patterns in JS
-  for (const m of html.matchAll(/(?:file|src|url|source|videoUrl|mediaUrl)\s*[:=]\s*["']([^"']+\.(?:mp4|webm|m4v|mov|m3u8)[^"']*)["']/gi))
+  // Any quoted URL with media extension (HTML + inline JS)
+  for (const m of html.matchAll(/["'](https?:\/\/[^"']+\.(?:mp4|m4v|webm|mov|mkv|m3u8)[^"']*)["']/gi))
     push(m[1]);
+  for (const m of html.matchAll(/["'](\/[^"']+\.(?:mp4|m4v|webm|mov|mkv|m3u8)[^"']*)["']/gi))
+    push(m[1]);
+  // JS config: file/src/url/source/videoUrl/…
+  for (const m of html.matchAll(
+    /(?:file|src|url|source|videoUrl|mediaUrl|file_url|stream_url|playbackUrl)\s*[:=]\s*["']([^"']+)["']/gi,
+  ))
+    push(m[1]);
+  // WordPress / typical upload paths
+  for (const m of html.matchAll(/["']([^"']*\/wp-content\/uploads\/[^"']+\.(?:mp4|webm|m4v|mov)[^"']*)["']/gi))
+    push(m[1]);
+  // JSON-LD VideoObject
   for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const data = JSON.parse(m[1]);
@@ -57,7 +80,33 @@ function extractMediaUrls(html: string, base: string): string[] {
       /* ignore */
     }
   }
+  // Prefer progressive mp4 before m3u8
+  found.sort((a, b) => {
+    const ap = /\.mp4/i.test(a) ? 0 : /\.m3u8/i.test(a) ? 2 : 1;
+    const bp = /\.mp4/i.test(b) ? 0 : /\.m3u8/i.test(b) ? 2 : 1;
+    return ap - bp;
+  });
   return found;
+}
+
+/** Links that might be video detail pages (no extension). */
+function extractCandidatePages(html: string, base: string, query?: string): string[] {
+  const pages: string[] = [];
+  const q = (query || "").toLowerCase().trim();
+  for (const m of html.matchAll(/<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = m[1];
+    const text = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    const full = absUrl(base, href);
+    if (!full || pages.includes(full)) continue;
+    if (isMediaHref(full)) continue;
+    if (/\.(css|js|json|xml|jpg|jpeg|png|gif|webp|svg)(\?|$)/i.test(full)) continue;
+    if (q && !(text.includes(q) || full.toLowerCase().includes(q.replace(/\s+/g, "-")))) {
+      if (!/video|watch|play|gallery|media|clip|movie/i.test(href + text)) continue;
+    }
+    pages.push(full);
+    if (pages.length >= 8) break;
+  }
+  return pages;
 }
 
 async function fetchHtml(url: string): Promise<string> {
@@ -103,14 +152,30 @@ async function resolveMedia(pageOrFile: string): Promise<{ mediaUrl: string; pag
   if (isBlockedHost(target.hostname)) return null;
 
   // Already a media file
-  if (isMediaHref(target.pathname + target.search)) {
+  if (isMediaHref(target.pathname + target.search) || /\.m3u8(\?|$)/i.test(target.pathname)) {
     return { mediaUrl: target.toString(), pageUrl: target.toString() };
   }
 
   const html = await fetchHtml(target.toString());
-  const media = extractMediaUrls(html, target.origin);
-  if (!media.length) return null;
-  return { mediaUrl: media[0], pageUrl: target.toString() };
+  let media = extractMediaUrls(html, target.toString());
+  if (media.length) {
+    return { mediaUrl: media[0], pageUrl: target.toString() };
+  }
+
+  // No direct file on this page — open a few likely video pages and dig once
+  const pages = extractCandidatePages(html, target.toString());
+  for (const page of pages.slice(0, 5)) {
+    try {
+      const sub = await fetchHtml(page);
+      media = extractMediaUrls(sub, page);
+      if (media.length) {
+        return { mediaUrl: media[0], pageUrl: page };
+      }
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
 }
 
 export const Route = createFileRoute("/api/family-media")({
