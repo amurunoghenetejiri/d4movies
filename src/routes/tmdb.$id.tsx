@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { tmdbBackdrop, tmdbPoster, tmdbYouTubeKey, useTmdbDetail, TMDB_ENABLED } from "@/lib/tmdb";
 import { PLACEHOLDER_PORTRAIT } from "@/lib/placeholders";
 import { toast } from "sonner";
-import { findFamilyMediaForTitle } from "@/lib/admin-sources";
+import { analyseFamilySourcesForTitle } from "@/lib/admin-sources";
 import { toPlayableStreamUrl } from "@/lib/stream-url";
 import { enqueueGuestDownload } from "@/lib/guest-downloads";
+import { FamilyResourcesDetector } from "@/components/family/FamilyResourcesDetector";
 
 export const Route = createFileRoute("/tmdb/$id")({
   validateSearch: (s: Record<string, unknown>) => ({
@@ -33,6 +34,9 @@ function TmdbDetailPage() {
   const [showPlayer, setShowPlayer] = useState(false);
   const [familyStatus, setFamilyStatus] = useState("");
   const [familyVideo, setFamilyVideo] = useState<string | null>(null);
+  const [detectorOpen, setDetectorOpen] = useState(false);
+  const [detectorProgress, setDetectorProgress] = useState(8);
+  const [detectorSourceUrl, setDetectorSourceUrl] = useState("");
 
   if (!TMDB_ENABLED) {
     return (
@@ -82,67 +86,79 @@ function TmdbDetailPage() {
     genres.some((g: string) => /drama/i.test(g)) ||
     /nigeria|nollywood/i.test((d as any).overview || "");
 
-  /** Play = search Admin family sources by title (not third-party movie hosts). */
-  const playFromFamily = async () => {
+  const runFamilyAnalyse = async (mode: "play" | "download") => {
     setLoadingPlay(true);
+    setDetectorOpen(true);
+    setDetectorProgress(8);
     setFamilyStatus("Searching family sources…");
+    setDetectorSourceUrl("");
     try {
-      const hit = await findFamilyMediaForTitle(displayTitle, (msg) => {
-        if (msg) setFamilyStatus(msg);
+      const hit = await analyseFamilySourcesForTitle(displayTitle, (e) => {
+        if (e.type === "analysing") {
+          setFamilyStatus(`Analysing from ${e.source.baseUrl}`);
+          setDetectorSourceUrl(e.source.baseUrl);
+          setDetectorProgress(15 + Math.round((e.index / Math.max(1, e.total)) * 70));
+        }
+        if (e.type === "hit") {
+          setFamilyStatus(`Loading from ${e.source.name}…`);
+          setDetectorSourceUrl(e.source.baseUrl);
+          setDetectorProgress(95);
+        }
       });
       if (!hit?.mediaUrl) {
-        toast.error(
-          "No video found on your family sources for this title. Add it on Admin → Sources sites, or upload the file to D4MOVIES.",
-        );
+        toast.error("No video found on your family sources for this title");
+        setDetectorOpen(false);
         setFamilyStatus("");
         return;
       }
-      setFamilyStatus(`Loading from ${hit.sourceName}…`);
+      if (mode === "download") {
+        enqueueGuestDownload({
+          title: hit.title || displayTitle,
+          sourceUrl: hit.mediaUrl,
+          quality: "HD",
+          poster: tmdbPoster((d as any).poster_path, "w500") || undefined,
+        });
+        toast.success(`Loading from ${hit.sourceName} — download started`);
+        setDetectorOpen(false);
+        window.location.assign("/downloads?tab=downloading");
+        return;
+      }
       const src = toPlayableStreamUrl(hit.mediaUrl) || hit.mediaUrl;
       setFamilyVideo(src);
       setYtId(null);
       setShowPlayer(true);
+      setDetectorOpen(false);
       toast.success(`Loading from ${hit.sourceName}`);
-      setTimeout(() => setFamilyStatus(""), 2000);
+      setFamilyStatus("");
     } catch (e: any) {
       toast.error(e?.message || "Could not load from family sources");
+      setDetectorOpen(false);
       setFamilyStatus("");
     } finally {
       setLoadingPlay(false);
     }
   };
 
+  const playFromFamily = async () => {
+    await runFamilyAnalyse("play");
+  };
+
   const downloadFromFamily = async () => {
-    setLoadingPlay(true);
-    setFamilyStatus("Searching family sources…");
-    try {
-      const hit = await findFamilyMediaForTitle(displayTitle, (msg) => {
-        if (msg) setFamilyStatus(msg);
-      });
-      if (!hit?.mediaUrl) {
-        toast.error("No downloadable file on your family sources for this title");
-        setFamilyStatus("");
-        return;
-      }
-      setFamilyStatus(`Loading from ${hit.sourceName}…`);
-      enqueueGuestDownload({
-        title: hit.title || displayTitle,
-        sourceUrl: hit.mediaUrl,
-        quality: "HD",
-        poster: tmdbPoster((d as any).poster_path, "w500") || undefined,
-      });
-      toast.success(`Loading from ${hit.sourceName} — download started`);
-      window.location.assign("/downloads?tab=downloading");
-    } catch (e: any) {
-      toast.error(e?.message || "Download failed");
-      setFamilyStatus("");
-    } finally {
-      setLoadingPlay(false);
-    }
+    await runFamilyAnalyse("download");
   };
 
   return (
     <AppShell>
+      <FamilyResourcesDetector
+        open={detectorOpen}
+        title={displayTitle}
+        statusLine={familyStatus}
+        progress={detectorProgress}
+        sourceUrl={detectorSourceUrl}
+        onClose={() => {
+          if (!loadingPlay) setDetectorOpen(false);
+        }}
+      />
       <div className="relative">
         <div className="absolute inset-0 h-[70vh] overflow-hidden">
           <img

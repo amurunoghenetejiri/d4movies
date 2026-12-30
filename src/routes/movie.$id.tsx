@@ -16,7 +16,8 @@ import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movi
 import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
 import { toPlayableStreamUrl, resolveFinalMediaUrl } from "@/lib/stream-url";
 import { findGuestDownload, subscribeGuestDownloads, enqueueGuestDownload } from "@/lib/guest-downloads";
-import { findFamilyMediaForTitle } from "@/lib/admin-sources";
+import { analyseFamilySourcesForTitle } from "@/lib/admin-sources";
+import { FamilyResourcesDetector } from "@/components/family/FamilyResourcesDetector";
 import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
@@ -204,6 +205,9 @@ function MovieWatchLayout({
   const [resolvedStream, setResolvedStream] = useState("");
   const [familyStatus, setFamilyStatus] = useState("");
   const [familyBusy, setFamilyBusy] = useState(false);
+  const [detectorOpen, setDetectorOpen] = useState(false);
+  const [detectorProgress, setDetectorProgress] = useState(8);
+  const [detectorSourceUrl, setDetectorSourceUrl] = useState("");
   const [dlSelected, setDlSelected] = useState<Record<string, boolean>>({});
   const [dlTick, setDlTick] = useState(0);
   useEffect(() => subscribeGuestDownloads(() => setDlTick((x) => x + 1)), []);
@@ -314,35 +318,7 @@ function MovieWatchLayout({
   const download = () => {
     const hasAny = sources.length > 0 || !!m.movieUrl;
     if (!hasAny) {
-      void (async () => {
-        setFamilyBusy(true);
-        setFamilyStatus("Searching family sources…");
-        try {
-          const hit = await findFamilyMediaForTitle(m.title, (msg) => {
-            if (msg) setFamilyStatus(msg);
-          });
-          if (!hit?.mediaUrl) {
-            toast.error("Could not find a playable video on your family sources for this title");
-            setFamilyStatus("");
-            return;
-          }
-          setFamilyStatus(`Loading from ${hit.sourceName}…`);
-          enqueueGuestDownload({
-            title: hit.title || m.title,
-            sourceUrl: hit.mediaUrl,
-            quality: m.quality || "HD",
-            poster: hit.poster || m.poster,
-            movieId: m.id,
-          });
-          toast.success(`Loading from ${hit.sourceName} — download started`);
-          window.location.assign("/downloads?tab=downloading");
-        } catch (e: any) {
-          toast.error(e?.message || "Family source search failed");
-          setFamilyStatus("");
-        } finally {
-          setFamilyBusy(false);
-        }
-      })();
+      void runFamilyAnalyse("download");
       return;
     }
     // Pre-select current quality / episode
@@ -388,38 +364,86 @@ function MovieWatchLayout({
 
 
 
-  const playFromFamily = () => {
-    void (async () => {
-      setFamilyBusy(true);
-      setFamilyStatus("Searching family sources…");
-      try {
-        const hit = await findFamilyMediaForTitle(m.title, (msg) => {
-          if (msg) setFamilyStatus(msg);
-        });
-        if (!hit?.mediaUrl) {
-          toast.error("Could not find a playable video on your family sources");
-          setFamilyStatus("");
-          return;
+
+  const runFamilyAnalyse = async (mode: "play" | "download") => {
+    setFamilyBusy(true);
+    setDetectorOpen(true);
+    setDetectorProgress(8);
+    setFamilyStatus("Searching family sources…");
+    setDetectorSourceUrl("");
+    try {
+      const hit = await analyseFamilySourcesForTitle(m.title, (e) => {
+        if (e.type === "start") {
+          setFamilyStatus("Resources Detector");
+          setDetectorProgress(10);
         }
-        setFamilyStatus(`Loading from ${hit.sourceName}…`);
-        const playSrc = toPlayableStreamUrl(hit.mediaUrl) || hit.mediaUrl;
-        setResolvedStream(playSrc);
-        toast.success(`Playing from ${hit.sourceName}`);
-        setFamilyStatus(`Playing from ${hit.sourceName}`);
-        setTimeout(() => setFamilyStatus(""), 2500);
-      } catch (e: any) {
-        toast.error(e?.message || "Could not load from family sources");
+        if (e.type === "analysing") {
+          setFamilyStatus(`Analysing from ${e.source.baseUrl}`);
+          setDetectorSourceUrl(e.source.baseUrl);
+          setDetectorProgress(15 + Math.round((e.index / Math.max(1, e.total)) * 70));
+        }
+        if (e.type === "hit") {
+          setFamilyStatus(`Loading from ${e.source.name}…`);
+          setDetectorSourceUrl(e.source.baseUrl);
+          setDetectorProgress(92);
+        }
+        if (e.type === "source_empty") {
+          setFamilyStatus(`No match on ${e.source.name}…`);
+        }
+        if (e.type === "done") {
+          setDetectorProgress(e.found ? 100 : 100);
+        }
+      });
+      if (!hit?.mediaUrl) {
+        toast.error("No video found on your family sources for this title");
+        setDetectorOpen(false);
         setFamilyStatus("");
-      } finally {
-        setFamilyBusy(false);
+        return;
       }
-    })();
+      if (mode === "download") {
+        enqueueGuestDownload({
+          title: hit.title || m.title,
+          sourceUrl: hit.mediaUrl,
+          quality: m.quality || "HD",
+          poster: hit.poster || m.poster,
+          movieId: m.id,
+        });
+        toast.success(`Loading from ${hit.sourceName} — download started`);
+        setDetectorOpen(false);
+        window.location.assign("/downloads?tab=downloading");
+        return;
+      }
+      const playSrc = toPlayableStreamUrl(hit.mediaUrl) || hit.mediaUrl;
+      setResolvedStream(playSrc);
+      toast.success(`Playing from ${hit.sourceName}`);
+      setDetectorOpen(false);
+      setFamilyStatus(`Playing from ${hit.sourceName}`);
+      setTimeout(() => setFamilyStatus(""), 2000);
+    } catch (e: any) {
+      toast.error(e?.message || "Family analyse failed");
+      setDetectorOpen(false);
+      setFamilyStatus("");
+    } finally {
+      setFamilyBusy(false);
+    }
   };
+
+  const playFromFamily = () => { void runFamilyAnalyse("play"); };
 
   return (
     <div className="pb-6 w-full overflow-x-hidden bg-background min-h-screen">
       {/* Sticky player stays at top; no spacer = no black gap */}
-      {(familyBusy || familyStatus) && (
+      <FamilyResourcesDetector
+        open={detectorOpen}
+        title={m.title}
+        statusLine={familyStatus}
+        progress={detectorProgress}
+        sourceUrl={detectorSourceUrl}
+        onClose={() => {
+          if (!familyBusy) setDetectorOpen(false);
+        }}
+      />
+      {(familyBusy || familyStatus) && !detectorOpen && (
         <div className="fixed top-[max(3.5rem,env(safe-area-inset-top))] left-0 right-0 z-[60] flex justify-center pointer-events-none px-3">
           <div className="rounded-full bg-black/80 border border-white/15 px-4 py-2 text-xs sm:text-sm text-white shadow-lg backdrop-blur-md max-w-[92vw] truncate">
             {familyStatus || "Loading from family source…"}

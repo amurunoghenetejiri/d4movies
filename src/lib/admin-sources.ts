@@ -343,3 +343,148 @@ export async function findFamilyMediaForTitle(
   onStatus?.("");
   return null;
 }
+
+export type FamilyAnalyseEvent =
+  | { type: "start"; sources: AdminSource[] }
+  | { type: "analysing"; source: AdminSource; index: number; total: number }
+  | { type: "hit"; source: AdminSource; hit: SourceHit; mediaUrl: string }
+  | { type: "source_empty"; source: AdminSource }
+  | { type: "done"; found: boolean };
+
+/**
+ * MovieBox-style sequential analyse: try each family source in order.
+ * First source that yields a real media URL wins.
+ * onEvent drives the "Analysing from https://…" UI.
+ */
+export async function analyseFamilySourcesForTitle(
+  title: string,
+  onEvent?: (e: FamilyAnalyseEvent) => void,
+): Promise<FamilyMediaHit | null> {
+  const q = title.trim();
+  if (!q) return null;
+
+  let sources = await loadSharedFamilySources();
+  if (!sources.length) sources = read().filter((s) => s.enabled);
+  if (!sources.length) {
+    onEvent?.({ type: "done", found: false });
+    return null;
+  }
+
+  onEvent?.({ type: "start", sources });
+
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const nq = norm(q);
+
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i];
+    onEvent?.({ type: "analysing", source: src, index: i, total: sources.length });
+
+    try {
+      const hits = await searchOneFamilySource(src, q);
+      const ranked = hits
+        .map((h) => {
+          const nt = norm(h.title);
+          let score = h.mediaUrl ? 50 : 0;
+          if (nt === nq) score += 100;
+          else if (nt.includes(nq) || nq.includes(nt)) score += 40;
+          else score += nq.split(" ").filter((w) => w && nt.includes(w)).length * 8;
+          return { h, score };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      for (const { h } of ranked) {
+        let mediaUrl = h.mediaUrl || "";
+        if (!mediaUrl && h.url) {
+          const params = new URLSearchParams({ resolve: h.url, title: q });
+          const res = await fetch(`/api/family-media?${params.toString()}`);
+          const data = (await res.json()) as { mediaUrl?: string };
+          if (data.mediaUrl) mediaUrl = data.mediaUrl;
+        }
+        if (mediaUrl) {
+          onEvent?.({ type: "hit", source: src, hit: h, mediaUrl });
+          onEvent?.({ type: "done", found: true });
+          return {
+            mediaUrl,
+            title: h.title || q,
+            poster: h.poster,
+            sourceName: src.name,
+            pageUrl: h.url,
+          };
+        }
+      }
+      onEvent?.({ type: "source_empty", source: src });
+    } catch {
+      onEvent?.({ type: "source_empty", source: src });
+    }
+  }
+
+  onEvent?.({ type: "done", found: false });
+  return null;
+}
+
+/** Search a single family source (same rules as searchAdminSourcesFirst for one site). */
+async function searchOneFamilySource(src: AdminSource, query: string): Promise<SourceHit[]> {
+  const q = query.trim();
+  if (!q) return [];
+
+  // Local D4MOVIES host → catalog
+  try {
+    const h = new URL(src.baseUrl).hostname.toLowerCase();
+    const isLocal =
+      (typeof window !== "undefined" && h === window.location.hostname) ||
+      h.includes("d4movies") ||
+      h.includes("localhost");
+    if (isLocal) {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { data: movies } = await supabase
+        .from("movies")
+        .select("id, slug, title, poster, release_year, description, movie_url")
+        .or(`title.ilike.%${q}%,description.ilike.%${q}%`)
+        .limit(20);
+      if (!movies?.length) return [];
+      const ids = movies.map((m) => m.id);
+      const { data: sources } = await supabase
+        .from("movie_sources")
+        .select("movie_id, url")
+        .in("movie_id", ids);
+      const byMovie = new Map<string, string>();
+      for (const s of sources || []) {
+        if (s.url && !byMovie.has(s.movie_id)) byMovie.set(s.movie_id, s.url);
+      }
+      return movies.map((m) => ({
+        title: m.title,
+        url: byMovie.get(m.id) || m.movie_url || `${window.location.origin}/movie/${m.slug}`,
+        mediaUrl: byMovie.get(m.id) || m.movie_url || undefined,
+        poster: m.poster || undefined,
+        year: m.release_year ? String(m.release_year) : undefined,
+        sourceId: src.id,
+        sourceName: src.name,
+        movieSlug: m.slug,
+        movieId: m.id,
+      }));
+    }
+  } catch {
+    /* external */
+  }
+
+  // External family site via source-search API
+  try {
+    const params = new URLSearchParams({
+      base: src.baseUrl,
+      q,
+    });
+    if (src.searchPath) params.set("path", src.searchPath);
+    const res = await fetch(`/api/source-search?${params.toString()}`);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      hits?: Array<{ title: string; url: string; mediaUrl?: string; poster?: string }>;
+    };
+    return (data.hits || []).map((h) => ({
+      ...h,
+      sourceId: src.id,
+      sourceName: src.name,
+    }));
+  } catch {
+    return [];
+  }
+}
