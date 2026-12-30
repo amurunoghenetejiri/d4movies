@@ -647,6 +647,9 @@ function SourcesAdmin() {
       setSearchPath("");
       refresh();
       toast.success("Family site added");
+      void syncFamilySourcesToCloud().then((r) => {
+        if (!r.ok) toast.message(r.message);
+      });
     } catch (e: any) {
       toast.error(e?.message || "Could not add source");
     }

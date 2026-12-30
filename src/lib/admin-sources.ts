@@ -136,8 +136,14 @@ export async function searchAdminSourcesFirst(query: string): Promise<{
 }> {
   const q = query.trim();
   if (!q) return { hits: [], errors: [] };
-  const sources = read().filter((s) => s.enabled);
-  if (!sources.length) return { hits: [], errors: [{ source: "—", error: "Add at least one source first" }] };
+  let sources: AdminSource[] = [];
+  try {
+    sources = await loadSharedFamilySources();
+  } catch {
+    sources = read().filter((s) => s.enabled);
+  }
+  if (!sources.length) sources = read().filter((s) => s.enabled);
+  if (!sources.length) return { hits: [], errors: [{ source: "—", error: "Add at least one family source in Admin → Sources" }] };
 
   const errors: { source: string; error: string }[] = [];
   const settled = await Promise.all(
@@ -194,4 +200,121 @@ export async function searchAdminSourcesFirst(query: string): Promise<{
     settled.find((s) => s.hits.length)?.src;
 
   return { hits: merged, winner, errors };
+}
+
+
+/** Try load sources from Supabase so all visitors can use family sites (admin still edits locally). */
+export async function loadSharedFamilySources(): Promise<AdminSource[]> {
+  const local = typeof window !== "undefined" ? read() : [];
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data, error } = await supabase
+      .from("family_sources")
+      .select("id, name, base_url, search_path, enabled, created_at")
+      .eq("enabled", true)
+      .order("created_at", { ascending: false })
+      .limit(40);
+    if (error || !data?.length) return local.filter((s) => s.enabled);
+    const remote: AdminSource[] = data.map((r: any) => ({
+      id: String(r.id),
+      name: r.name || "Family site",
+      baseUrl: String(r.base_url || "").replace(/\/+$/, ""),
+      searchPath: r.search_path || undefined,
+      enabled: r.enabled !== false,
+      createdAt: r.created_at || new Date().toISOString(),
+    }));
+    // Prefer union: remote first, then local-only
+    const seen = new Set(remote.map((s) => s.baseUrl));
+    for (const s of local.filter((x) => x.enabled)) {
+      if (!seen.has(s.baseUrl)) remote.push(s);
+    }
+    return remote;
+  } catch {
+    return local.filter((s) => s.enabled);
+  }
+}
+
+/** Admin: push current local sources to Supabase (best-effort). */
+export async function syncFamilySourcesToCloud(): Promise<{ ok: boolean; message: string }> {
+  const items = read();
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    // Replace strategy: upsert by base_url
+    for (const s of items) {
+      await supabase.from("family_sources").upsert(
+        {
+          id: s.id,
+          name: s.name,
+          base_url: s.baseUrl,
+          search_path: s.searchPath || null,
+          enabled: s.enabled,
+          created_at: s.createdAt,
+        },
+        { onConflict: "id" },
+      );
+    }
+    return { ok: true, message: "Family sources synced" };
+  } catch (e: any) {
+    return {
+      ok: false,
+      message: e?.message || "Could not sync — run the family_sources SQL in Supabase",
+    };
+  }
+}
+
+/**
+ * Search all family sources for a title and return the best media URL for download/play.
+ * Used when a movie has no uploaded file yet.
+ */
+export async function findFamilyMediaForTitle(
+  title: string,
+): Promise<{ mediaUrl: string; title: string; poster?: string; sourceName: string } | null> {
+  const q = title.trim();
+  if (!q) return null;
+
+  // Temporarily search using shared + local sources
+  const shared = await loadSharedFamilySources();
+  if (!shared.length) {
+    // still try searchAdminSourcesFirst with local only
+    const { hits } = await searchAdminSourcesFirst(q);
+    const best = hits.find((h) => h.mediaUrl) || hits.find((h) => h.movieSlug);
+    if (!best?.mediaUrl) return null;
+    return {
+      mediaUrl: best.mediaUrl,
+      title: best.title || q,
+      poster: best.poster,
+      sourceName: best.sourceName,
+    };
+  }
+
+  // Use searchAdminSourcesFirst but inject sources into storage briefly is messy —
+  // call search with each shared source via same logic as searchAdminSourcesFirst
+  const { hits, errors } = await searchAdminSourcesFirst(q);
+  void errors;
+  // Prefer exact/close title match with mediaUrl
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const nq = norm(q);
+  const scored = hits
+    .filter((h) => h.mediaUrl)
+    .map((h) => {
+      const nt = norm(h.title);
+      let score = 0;
+      if (nt === nq) score = 100;
+      else if (nt.includes(nq) || nq.includes(nt)) score = 70;
+      else {
+        const qw = nq.split(" ").filter(Boolean);
+        score = qw.filter((w) => nt.includes(w)).length * 10;
+      }
+      return { h, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const best = scored[0]?.h || hits.find((h) => h.mediaUrl);
+  if (!best?.mediaUrl) return null;
+  return {
+    mediaUrl: best.mediaUrl,
+    title: best.title || q,
+    poster: best.poster,
+    sourceName: best.sourceName,
+  };
 }

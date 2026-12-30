@@ -16,6 +16,7 @@ import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movi
 import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
 import { toPlayableStreamUrl, resolveFinalMediaUrl } from "@/lib/stream-url";
 import { findGuestDownload, subscribeGuestDownloads, enqueueGuestDownload } from "@/lib/guest-downloads";
+import { findFamilyMediaForTitle } from "@/lib/admin-sources";
 import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
@@ -311,7 +312,28 @@ function MovieWatchLayout({
   const download = () => {
     const hasAny = sources.length > 0 || !!m.movieUrl;
     if (!hasAny) {
-      toast.error("No download link yet");
+      // No uploaded file — search Admin family sources by title
+      void (async () => {
+        toast.message("Searching family sources…");
+        try {
+          const hit = await findFamilyMediaForTitle(m.title);
+          if (!hit?.mediaUrl) {
+            toast.error("No file on your family sources for this title");
+            return;
+          }
+          enqueueGuestDownload({
+            title: hit.title || m.title,
+            sourceUrl: hit.mediaUrl,
+            quality: m.quality || "HD",
+            poster: hit.poster || m.poster,
+            movieId: m.id,
+          });
+          toast.success(`Found on ${hit.sourceName} — downloading…`);
+          window.location.assign("/downloads?tab=downloading");
+        } catch (e: any) {
+          toast.error(e?.message || "Family source search failed");
+        }
+      })();
       return;
     }
     // Pre-select current quality / episode
