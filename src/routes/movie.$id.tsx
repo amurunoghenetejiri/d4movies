@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { CustomVideoPlayer } from "@/components/player/CustomVideoPlayer";
+import { ExternalEmbedPlayer } from "@/components/player/ExternalEmbedPlayer";
 import { MovieRow } from "@/components/movies/MovieRow";
 import { TmdbRow } from "@/components/movies/TmdbRow";
 import { TmdbCard } from "@/components/movies/TmdbCard";
@@ -198,10 +199,12 @@ function MovieWatchLayout({
   m: import("@/lib/movies").Movie;
   sources: import("@/lib/movie-sources").MovieSource[];
 }) {
+  const iframeSource = sources.find((s) => (s.quality || "").toUpperCase() === "IFRAME");
+  const nativeSources = sources.filter((s) => (s.quality || "").toUpperCase() !== "IFRAME");
   const [showInfo, setShowInfo] = useState(false);
   const [showTrailer, setShowTrailer] = useState(false);
   const [season, setSeason] = useState<number | "all">("all");
-  const [activeUrl, setActiveUrl] = useState(() => sources[0]?.url || m.movieUrl || "");
+  const [activeUrl, setActiveUrl] = useState(() => nativeSources[0]?.url || m.movieUrl || "");
   const [showDlSheet, setShowDlSheet] = useState(false);
   const [resolvedStream, setResolvedStream] = useState("");
   const [familyStatus, setFamilyStatus] = useState("");
@@ -214,10 +217,10 @@ function MovieWatchLayout({
   useEffect(() => subscribeGuestDownloads(() => setDlTick((x) => x + 1)), []);
   // Always pick the correct stream when navigating between movies (More like this / You may also like)
   useEffect(() => {
-    setActiveUrl(sources[0]?.url || m.movieUrl || "");
+    setActiveUrl(nativeSources[0]?.url || m.movieUrl || "");
     setSeason("all");
-  }, [m.id, m.movieUrl, sources]);
-  const playUrl = (activeUrl || sources[0]?.url || m.movieUrl || "").trim();
+  }, [m.id, m.movieUrl, nativeSources]);
+  const playUrl = (activeUrl || nativeSources[0]?.url || m.movieUrl || "").trim();
   useEffect(() => {
     let cancelled = false;
     const raw = (playUrl || "").trim();
@@ -243,8 +246,8 @@ function MovieWatchLayout({
 
   // Group sources by quality for download sheet
   const qualityOptions = (() => {
-    const map = new Map<string, typeof sources>();
-    for (const s of sources) {
+    const map = new Map<string, typeof nativeSources>();
+    for (const s of nativeSources) {
       const q = (s.quality || "HD").toUpperCase();
       const list = map.get(q) || [];
       list.push(s);
@@ -263,7 +266,7 @@ function MovieWatchLayout({
     return map;
   })();
   const seasonsFromSources = Array.from(
-    new Set(sources.map((s) => s.season).filter((s): s is number => s != null && s > 0)),
+    new Set(nativeSources.map((s) => s.season).filter((s): s is number => s != null && s > 0)),
   ).sort((a, b) => a - b);
   const isSeries =
     seasonsFromSources.length > 0 ||
@@ -282,7 +285,7 @@ function MovieWatchLayout({
       ? Array.from({ length: tmdbSeasonCount }, (_, i) => i + 1)
       : seasonsFromSources;
   const episodes =
-    season === "all" ? sources : sources.filter((s) => s.season === season);
+    season === "all" ? nativeSources : nativeSources.filter((s) => s.season === season);
 
   // Same-genre recommendations from TMDB (not only uploads)
   const genreId = genreNameToId(m.genres[0]) ?? 28;
@@ -306,7 +309,7 @@ function MovieWatchLayout({
     }
   };
 
-  const activeSource = sources.find((s) => s.url === playUrl);
+  const activeSource = nativeSources.find((s) => s.url === playUrl);
   const dlQuality = activeSource?.quality || m.quality || "HD";
   const existingDl = findGuestDownload({
     movieId: m.id,
@@ -451,6 +454,9 @@ function MovieWatchLayout({
           </div>
         </div>
       )}
+      {!playUrl && iframeSource ? (
+        <ExternalEmbedPlayer src={iframeSource.url} title={m.title} provider={iframeSource.label} />
+      ) : (
       <CustomVideoPlayer
         key={`${m.id}-${resolvedStream || playUrl}`}
         sticky
@@ -515,6 +521,7 @@ function MovieWatchLayout({
           }
         }}
       />
+      )}
 
       <div className="px-3 pt-3 max-w-5xl mx-auto w-full">
         <div className="flex items-start justify-between gap-2">
@@ -588,7 +595,7 @@ function MovieWatchLayout({
           </Button>
         </div>
 
-        {!isSeries && !playUrl && !sources.length && (
+        {!isSeries && !playUrl && !iframeSource && !sources.length && (
           <FreeSourceFinder
             title={m.title}
             onPlay={(url) => {
