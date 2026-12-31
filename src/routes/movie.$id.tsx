@@ -18,7 +18,7 @@ import { toPlayableStreamUrl, resolveFinalMediaUrl } from "@/lib/stream-url";
 import { findGuestDownload, subscribeGuestDownloads, enqueueGuestDownload } from "@/lib/guest-downloads";
 import { analyseFamilySourcesForTitle } from "@/lib/admin-sources";
 import { FamilyResourcesDetector } from "@/components/family/FamilyResourcesDetector";
-import { TorBoxSourcePanel } from "@/components/movies/TorBoxSourcePanel";
+import { FreeSourceFinder } from "@/components/movies/FreeSourceFinder";
 import type { MovieSource } from "@/lib/movie-sources";
 import { useTmdbDetail, tmdbPoster, tmdbBackdrop, useTmdbByGenre } from "@/lib/tmdb";
 import { toast } from "sonner";
@@ -588,16 +588,15 @@ function MovieWatchLayout({
           </Button>
         </div>
 
-        {!isSeries && Number(m.tmdbId) > 0 && Number(m.year) >= 1870 && Number(m.year) <= 2200 && (
-          <TorBoxSourcePanel
+        {!isSeries && !playUrl && !sources.length && (
+          <FreeSourceFinder
             title={m.title}
-            tmdbId={Number(m.tmdbId)}
-            year={Number(m.year)}
             onPlay={(url) => {
-              setResolvedStream(url);
-              setFamilyStatus("Playing from TorBox");
-              toast.success("Starting TorBox playback");
-              setTimeout(() => setFamilyStatus(""), 2500);
+              setActiveUrl(url);
+              setResolvedStream(toPlayableStreamUrl(url) || url);
+              setFamilyStatus("Playing from an openly licensed source");
+              toast.success("Free source selected");
+              setTimeout(() => setFamilyStatus(""), 3000);
             }}
           />
         )}
