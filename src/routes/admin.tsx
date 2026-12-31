@@ -40,6 +40,7 @@ import {
   type SourceHit,
 } from "@/lib/admin-sources";
 import { toast } from "sonner";
+import { ExternalIframeSourcesAdmin } from "@/components/admin/ExternalIframeSourcesAdmin";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -791,6 +792,8 @@ function SourcesAdmin() {
           <Plus className="size-4" /> Add family site
         </Button>
       </div>
+
+      <ExternalIframeSourcesAdmin />
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Saved sources</h3>
