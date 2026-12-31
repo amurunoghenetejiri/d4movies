@@ -454,7 +454,7 @@ function MovieWatchLayout({
           </div>
         </div>
       )}
-      {!playUrl && iframeSource ? (
+      {iframeSource ? (
         <ExternalEmbedPlayer src={iframeSource.url} title={m.title} provider={iframeSource.label} />
       ) : (
       <CustomVideoPlayer
