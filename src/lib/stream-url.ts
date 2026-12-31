@@ -20,10 +20,17 @@ export function toPlayableStreamUrl(raw: string | null | undefined): string {
       return url;
     }
 
-    // archive.org (+ any other external media file) → same-origin stream proxy
+    // Internet Archive's canonical download URLs are designed to be loaded
+    // directly by media elements. A <video> element does not need CORS access
+    // to draw the video, and Archive.org redirects these URLs to its storage
+    // nodes. Prefer the canonical URL first; CustomVideoPlayer retries through
+    // /api/family-media if the browser cannot load it.
+    if (host === "archive.org" || host.endsWith(".archive.org")) {
+      return url;
+    }
+
+    // Other external media files use the same-origin range-aware proxy.
     if (
-      host === "archive.org" ||
-      host.endsWith(".archive.org") ||
       /\.(mp4|m4v|webm|mov|mkv|m3u8)(\?|$)/i.test(u.pathname) ||
       u.pathname.includes("/download/")
     ) {
