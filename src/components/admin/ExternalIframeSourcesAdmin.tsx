@@ -9,11 +9,22 @@ type MovieOption = { id: string; title: string; slug: string; release_year: numb
 
 function extractEmbedUrl(value: string): string {
   const raw = value.trim();
-  const src = raw.match(/<iframe\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/i)?.[1];
-  const candidate = src || raw;
-  const url = new URL(candidate);
+  if (!raw) throw new Error("Paste an iframe URL or iframe HTML.");
+
+  // Accept a complete iframe tag, including multiline HTML and either quote style.
+  const iframeTag = raw.match(/<iframe\\b[^>]*>/i)?.[0];
+  const srcMatch = iframeTag?.match(/\\bsrc\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i);
+  const candidate = (srcMatch?.[1] || srcMatch?.[2] || srcMatch?.[3] || raw).trim();
+
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    throw new Error("No valid iframe src URL found. Paste the complete iframe code or a full https:// URL.");
+  }
   if (url.protocol !== "https:") throw new Error("Use a secure https:// iframe URL.");
   if (url.username || url.password) throw new Error("Credentials are not allowed in embed URLs.");
+  if (!url.hostname || !url.hostname.includes(".")) throw new Error("The iframe URL must contain a valid host name.");
   return url.toString();
 }
 
