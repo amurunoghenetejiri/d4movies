@@ -491,7 +491,7 @@ function MovieWatchLayout({
         }
         hasNextEpisode={
           (() => {
-            const list = season === "all" ? sources : sources.filter((s) => s.season === season);
+            const list = season === "all" ? nativeSources : nativeSources.filter((s) => s.season === season);
             const idx = list.findIndex((s) => s.url === playUrl);
             return idx >= 0 && idx < list.length - 1;
           })()
@@ -595,7 +595,7 @@ function MovieWatchLayout({
           </Button>
         </div>
 
-        {!isSeries && !playUrl && !iframeSource && !sources.length && (
+        {!isSeries && !playUrl && !iframeSource && !nativeSources.length && (
           <FreeSourceFinder
             title={m.title}
             onPlay={(url) => {
