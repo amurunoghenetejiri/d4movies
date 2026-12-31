@@ -258,7 +258,7 @@ export const Route = createFileRoute("/api/family-media")({
         }
 
         const range = request.headers.get("range");
-        const buildHeaders = (url: URL) => {
+        const buildHeaders = (url: URL, withRange: boolean) => {
           const headers = new Headers({
             "User-Agent":
               "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -267,24 +267,28 @@ export const Route = createFileRoute("/api/family-media")({
           });
           if (url.hostname.includes("archive.org")) {
             headers.set("Referer", "https://archive.org/");
+            headers.set("Origin", "https://archive.org");
           } else {
             headers.set("Referer", url.origin + "/");
           }
-          if (range) headers.set("Range", range);
+          // Only attach Range on the final hop (after redirects) so Archive honors it
+          if (withRange && range) headers.set("Range", range);
           return headers;
         };
 
-        // Follow redirects manually (archive.org → ia*.archive.org)
+        // Follow redirects manually (archive.org → ia*.archive.org), then Range on final
         let upstream: Response | null = null;
         let current = source.toString();
         try {
-          for (let i = 0; i < 6; i++) {
+          for (let i = 0; i < 8; i++) {
             const curUrl = new URL(current);
             if (isBlockedHost(curUrl.hostname)) {
               return new Response("Host not allowed", { status: 403 });
             }
+            // First hops: no Range (redirect only). Last attempt includes Range.
+            const isLikelyFinal = curUrl.hostname.startsWith("ia") && curUrl.hostname.includes("archive.org");
             const res = await fetch(current, {
-              headers: buildHeaders(curUrl),
+              headers: buildHeaders(curUrl, isLikelyFinal || i === 7),
               redirect: "manual",
             });
             if (res.status >= 300 && res.status < 400) {
@@ -293,30 +297,62 @@ export const Route = createFileRoute("/api/family-media")({
               current = new URL(loc, current).toString();
               continue;
             }
+            // If we got 200 on a non-final host without Range, but client asked Range, re-request
+            if (range && res.status === 200 && !isLikelyFinal) {
+              // still use body if it's the file
+              upstream = res;
+              break;
+            }
+            if (range && res.status === 200 && isLikelyFinal) {
+              // Server ignored Range — accept 200 (browser can still play progressive)
+              upstream = res;
+              break;
+            }
             upstream = res;
             break;
           }
-        } catch {
-          return new Response("Could not reach media host", { status: 502 });
+          // If final URL known but last response missing Range 206, one explicit Range GET
+          if (
+            upstream &&
+            range &&
+            upstream.status === 200 &&
+            current.includes("archive.org")
+          ) {
+            try {
+              const ranged = await fetch(current, {
+                headers: buildHeaders(new URL(current), true),
+                redirect: "manual",
+              });
+              if (ranged.status === 206 || ranged.ok) {
+                upstream = ranged;
+              }
+            } catch {
+              /* keep previous */
+            }
+          }
+        } catch (e: any) {
+          return new Response("Could not reach media host: " + (e?.message || "error"), { status: 502 });
         }
         if (!upstream) {
           return new Response("Too many redirects", { status: 502 });
         }
         if (!upstream.ok && upstream.status !== 206) {
-          return new Response("Media unavailable", { status: upstream.status >= 400 ? upstream.status : 502 });
+          return new Response("Media unavailable (" + upstream.status + ")", {
+            status: upstream.status >= 400 ? upstream.status : 502,
+          });
         }
 
         const out = new Headers({
           "Content-Type": upstream.headers.get("content-type") || "video/mp4",
-          "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-          "Cache-Control": "private, max-age=3600",
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "private, max-age=120",
           "Access-Control-Allow-Origin": "*",
+          "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
         });
         for (const h of ["content-length", "content-range", "etag", "last-modified"]) {
           const v = upstream.headers.get(h);
           if (v) out.set(h, v);
         }
-        // Inline for player (not attachment)
         const name = source.pathname.split("/").pop() || "video.mp4";
         out.set("Content-Disposition", `inline; filename="${name.replace(/[^\w.\-]+/g, "_")}"`);
 

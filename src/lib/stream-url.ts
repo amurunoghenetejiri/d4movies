@@ -1,9 +1,10 @@
 /**
  * Build a URL the <video> element can play reliably inside D4MOVIES.
  *
- * Internet Archive large files (100MB–GB) must NOT go through the Vercel
- * serverless proxy — the function times out. Resolve redirect to ia*.archive.org
- * and play that URL directly (Archive sends Access-Control-Allow-Origin: *).
+ * Archive.org: use same-origin /api/family-media?stream= so the browser sends
+ * Range requests to our origin; the proxy forwards Range to ia* nodes.
+ * (Direct cross-origin + referrerPolicy=no-referrer often fails in the in-app player
+ * even when the same URL works in a plain Chrome tab.)
  */
 export function toPlayableStreamUrl(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -17,18 +18,14 @@ export function toPlayableStreamUrl(raw: string | null | undefined): string {
 
     const host = u.hostname.toLowerCase();
 
-    // Public R2 — browser can hit directly
     if (host.includes("r2.dev") || host.includes("cloudflarestorage.com")) {
       return url;
     }
 
-    // archive.org / ia*.archive.org — always direct (no Vercel body proxy)
-    if (host === "archive.org" || host.endsWith(".archive.org")) {
-      return url;
-    }
-
-    // Other external media files use the same-origin range-aware proxy.
+    // Archive + other remote progressive files → same-origin range proxy
     if (
+      host === "archive.org" ||
+      host.endsWith(".archive.org") ||
       /\.(mp4|m4v|webm|mov|mkv|m3u8)(\?|$)/i.test(u.pathname) ||
       u.pathname.includes("/download/")
     ) {
@@ -51,7 +48,10 @@ export async function resolveFinalMediaUrl(sourceUrl: string): Promise<string> {
   }
 }
 
-/** Prefer final ia*.archive.org URL for large Archive items. */
+/**
+ * For Archive: resolve to ia* then still play via proxy (Range-safe).
+ * Also expose the direct URL as fallback for the player error handler.
+ */
 export async function preparePlayableUrl(raw: string | null | undefined): Promise<string> {
   if (!raw) return "";
   const url = raw.trim();
@@ -61,7 +61,8 @@ export async function preparePlayableUrl(raw: string | null | undefined): Promis
     const u = new URL(url, typeof window !== "undefined" ? window.location.origin : "https://local.invalid");
     if (u.hostname.toLowerCase().includes("archive.org")) {
       const final = await resolveFinalMediaUrl(url);
-      return final || url;
+      // Proxy the FINAL storage URL (fewer redirects per Range request)
+      return `/api/family-media?stream=${encodeURIComponent(final || url)}`;
     }
   } catch {
     /* */

@@ -257,18 +257,30 @@ export function CustomVideoPlayer({
             : "Could not play downloaded file. Try Resume download, then Play again.",
         );
       } else {
-        // Retry: for Archive resolve to ia* direct URL (never proxy large files via Vercel)
         const cur = v.getAttribute("src") || v.src || "";
         const attempt = Number(v.dataset.retryAttempt || "0");
         try {
-          if (attempt < 1 && /archive\.org/i.test(cur) && !cur.includes("/api/")) {
-            v.dataset.retryAttempt = "1";
+          // 1) Proxy failed → try direct remote URL (works in plain Chrome)
+          if (attempt < 1 && cur.includes("/api/family-media") && cur.includes("stream=")) {
+            const u = new URL(cur, window.location.origin);
+            const remote = u.searchParams.get("stream");
+            if (remote) {
+              v.dataset.retryAttempt = "1";
+              v.src = remote;
+              v.load();
+              void v.play().catch(() => undefined);
+              return;
+            }
+          }
+          // 2) Direct archive.org/download → resolve ia* then proxy again
+          if (attempt < 2 && /archive\.org/i.test(cur)) {
+            v.dataset.retryAttempt = "2";
             void (async () => {
               try {
                 const res = await fetch(`/api/resolve-media?url=${encodeURIComponent(cur)}`);
                 const data = (await res.json()) as { url?: string };
-                const next = data.url || cur;
-                v.src = next;
+                const final = data.url || cur;
+                v.src = `/api/family-media?stream=${encodeURIComponent(final)}`;
                 v.load();
                 await v.play().catch(() => undefined);
               } catch {
@@ -277,12 +289,12 @@ export function CustomVideoPlayer({
             })();
             return;
           }
-          if (attempt < 2 && cur.includes("/api/family-media") && cur.includes("stream=")) {
+          // 3) Last resort: open direct final URL
+          if (attempt < 3 && cur.includes("stream=")) {
             const u = new URL(cur, window.location.origin);
             const remote = u.searchParams.get("stream");
             if (remote) {
-              v.dataset.retryAttempt = "2";
-              // Prefer direct remote (especially Archive) over proxy
+              v.dataset.retryAttempt = "3";
               v.src = remote;
               v.load();
               void v.play().catch(() => undefined);
@@ -597,8 +609,9 @@ export function CustomVideoPlayer({
           src={src || undefined}
           poster={poster}
           playsInline
-          preload="auto"
-          referrerPolicy="no-referrer"
+          preload="metadata"
+          // no-referrer breaks some Archive/CDN responses inside the app player
+          referrerPolicy={src && /archive\.org|family-media/i.test(src) ? "origin" : "no-referrer"}
           controlsList="nodownload"
           className={`h-full w-full bg-black ${objectFit}`}
         >
