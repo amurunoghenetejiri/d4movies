@@ -12,8 +12,8 @@ function extractEmbedUrl(value: string): string {
   if (!raw) throw new Error("Paste an iframe URL or iframe HTML.");
 
   // Accept a complete iframe tag, including multiline HTML and either quote style.
-  const iframeTag = raw.match(/<iframe\\b[^>]*>/i)?.[0];
-  const srcMatch = iframeTag?.match(/\\bsrc\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i);
+  const iframeTag = raw.match(/<iframe\b[^>]*>/i)?.[0];
+  const srcMatch = iframeTag?.match(/\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
   const candidate = (srcMatch?.[1] || srcMatch?.[2] || srcMatch?.[3] || raw).trim();
 
   let url: URL;
