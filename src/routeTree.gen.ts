@@ -50,7 +50,9 @@ import { Route as UploadRouteImport } from './routes/upload'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as AnilistIdRouteImport } from './routes/anilist.$id'
 import { Route as ApiFamilyMediaRouteImport } from './routes/api/family-media'
+import { Route as ApiFreeSourcesRouteImport } from './routes/api/free-sources'
 import { Route as ApiMovieDownloadRouteImport } from './routes/api/movie-download'
+import { Route as ApiPstreamRouteImport } from './routes/api/pstream'
 import { Route as ApiResolveMediaRouteImport } from './routes/api/resolve-media'
 import { Route as ApiSourceSearchRouteImport } from './routes/api/source-search'
 import { Route as ApiYoutubeRouteImport } from './routes/api/youtube'
@@ -272,9 +274,19 @@ const ApiFamilyMediaRoute = ApiFamilyMediaRouteImport.update({
   path: '/api/family-media',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFreeSourcesRoute = ApiFreeSourcesRouteImport.update({
+  id: '/api/free-sources',
+  path: '/api/free-sources',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMovieDownloadRoute = ApiMovieDownloadRouteImport.update({
   id: '/api/movie-download',
   path: '/api/movie-download',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPstreamRoute = ApiPstreamRouteImport.update({
+  id: '/api/pstream',
+  path: '/api/pstream',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiResolveMediaRoute = ApiResolveMediaRouteImport.update({
@@ -395,7 +407,9 @@ export interface FileRoutesByFullPath {
   '/watchlist': typeof WatchlistRoute
   '/anilist/$id': typeof AnilistIdRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
+  '/api/free-sources': typeof ApiFreeSourcesRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/pstream': typeof ApiPstreamRoute
   '/api/resolve-media': typeof ApiResolveMediaRoute
   '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
@@ -454,7 +468,9 @@ export interface FileRoutesByTo {
   '/watchlist': typeof WatchlistRoute
   '/anilist/$id': typeof AnilistIdRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
+  '/api/free-sources': typeof ApiFreeSourcesRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/pstream': typeof ApiPstreamRoute
   '/api/resolve-media': typeof ApiResolveMediaRoute
   '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
@@ -514,7 +530,9 @@ export interface FileRoutesById {
   '/watchlist': typeof WatchlistRoute
   '/anilist/$id': typeof AnilistIdRoute
   '/api/family-media': typeof ApiFamilyMediaRoute
+  '/api/free-sources': typeof ApiFreeSourcesRoute
   '/api/movie-download': typeof ApiMovieDownloadRoute
+  '/api/pstream': typeof ApiPstreamRoute
   '/api/resolve-media': typeof ApiResolveMediaRoute
   '/api/source-search': typeof ApiSourceSearchRoute
   '/api/youtube': typeof ApiYoutubeRoute
@@ -575,7 +593,9 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/anilist/$id'
     | '/api/family-media'
+    | '/api/free-sources'
     | '/api/movie-download'
+    | '/api/pstream'
     | '/api/resolve-media'
     | '/api/source-search'
     | '/api/youtube'
@@ -634,7 +654,9 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/anilist/$id'
     | '/api/family-media'
+    | '/api/free-sources'
     | '/api/movie-download'
+    | '/api/pstream'
     | '/api/resolve-media'
     | '/api/source-search'
     | '/api/youtube'
@@ -693,7 +715,9 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/anilist/$id'
     | '/api/family-media'
+    | '/api/free-sources'
     | '/api/movie-download'
+    | '/api/pstream'
     | '/api/resolve-media'
     | '/api/source-search'
     | '/api/youtube'
@@ -753,7 +777,9 @@ export interface RootRouteChildren {
   WatchlistRoute: typeof WatchlistRoute
   AnilistIdRoute: typeof AnilistIdRoute
   ApiFamilyMediaRoute: typeof ApiFamilyMediaRoute
+  ApiFreeSourcesRoute: typeof ApiFreeSourcesRoute
   ApiMovieDownloadRoute: typeof ApiMovieDownloadRoute
+  ApiPstreamRoute: typeof ApiPstreamRoute
   ApiResolveMediaRoute: typeof ApiResolveMediaRoute
   ApiSourceSearchRoute: typeof ApiSourceSearchRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
@@ -1059,11 +1085,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFamilyMediaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/free-sources': {
+      id: '/api/free-sources'
+      path: '/api/free-sources'
+      fullPath: '/api/free-sources'
+      preLoaderRoute: typeof ApiFreeSourcesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/movie-download': {
       id: '/api/movie-download'
       path: '/api/movie-download'
       fullPath: '/api/movie-download'
       preLoaderRoute: typeof ApiMovieDownloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/pstream': {
+      id: '/api/pstream'
+      path: '/api/pstream'
+      fullPath: '/api/pstream'
+      preLoaderRoute: typeof ApiPstreamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/resolve-media': {
@@ -1227,7 +1267,9 @@ const rootRouteChildren: RootRouteChildren = {
   WatchlistRoute: WatchlistRoute,
   AnilistIdRoute: AnilistIdRoute,
   ApiFamilyMediaRoute: ApiFamilyMediaRoute,
+  ApiFreeSourcesRoute: ApiFreeSourcesRoute,
   ApiMovieDownloadRoute: ApiMovieDownloadRoute,
+  ApiPstreamRoute: ApiPstreamRoute,
   ApiResolveMediaRoute: ApiResolveMediaRoute,
   ApiSourceSearchRoute: ApiSourceSearchRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,

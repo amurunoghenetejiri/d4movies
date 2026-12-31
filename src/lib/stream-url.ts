@@ -1,7 +1,9 @@
 /**
  * Build a URL the <video> element can play reliably inside D4MOVIES.
- * archive.org works via same-origin proxy (Range/206) — direct play was flaky
- * when the service worker or referrer interfered.
+ *
+ * Internet Archive large files (100MB–GB) must NOT go through the Vercel
+ * serverless proxy — the function times out. Resolve redirect to ia*.archive.org
+ * and play that URL directly (Archive sends Access-Control-Allow-Origin: *).
  */
 export function toPlayableStreamUrl(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -20,11 +22,7 @@ export function toPlayableStreamUrl(raw: string | null | undefined): string {
       return url;
     }
 
-    // Internet Archive's canonical download URLs are designed to be loaded
-    // directly by media elements. A <video> element does not need CORS access
-    // to draw the video, and Archive.org redirects these URLs to its storage
-    // nodes. Prefer the canonical URL first; CustomVideoPlayer retries through
-    // /api/family-media if the browser cannot load it.
+    // archive.org / ia*.archive.org — always direct (no Vercel body proxy)
     if (host === "archive.org" || host.endsWith(".archive.org")) {
       return url;
     }
@@ -51,4 +49,22 @@ export async function resolveFinalMediaUrl(sourceUrl: string): Promise<string> {
   } catch {
     return sourceUrl;
   }
+}
+
+/** Prefer final ia*.archive.org URL for large Archive items. */
+export async function preparePlayableUrl(raw: string | null | undefined): Promise<string> {
+  if (!raw) return "";
+  const url = raw.trim();
+  if (!url) return "";
+  if (url.startsWith("/api/") || url.startsWith("blob:") || url.startsWith("data:")) return url;
+  try {
+    const u = new URL(url, typeof window !== "undefined" ? window.location.origin : "https://local.invalid");
+    if (u.hostname.toLowerCase().includes("archive.org")) {
+      const final = await resolveFinalMediaUrl(url);
+      return final || url;
+    }
+  } catch {
+    /* */
+  }
+  return toPlayableStreamUrl(url) || url;
 }

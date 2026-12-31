@@ -257,28 +257,37 @@ export function CustomVideoPlayer({
             : "Could not play downloaded file. Try Resume download, then Play again.",
         );
       } else {
-        // Retry chain: proxy → direct remote → give up
+        // Retry: for Archive resolve to ia* direct URL (never proxy large files via Vercel)
         const cur = v.getAttribute("src") || v.src || "";
         const attempt = Number(v.dataset.retryAttempt || "0");
         try {
-          if (attempt < 1 && cur.includes("/api/family-media") && cur.includes("stream=")) {
+          if (attempt < 1 && /archive\.org/i.test(cur) && !cur.includes("/api/")) {
+            v.dataset.retryAttempt = "1";
+            void (async () => {
+              try {
+                const res = await fetch(`/api/resolve-media?url=${encodeURIComponent(cur)}`);
+                const data = (await res.json()) as { url?: string };
+                const next = data.url || cur;
+                v.src = next;
+                v.load();
+                await v.play().catch(() => undefined);
+              } catch {
+                setError("Could not load this Archive stream");
+              }
+            })();
+            return;
+          }
+          if (attempt < 2 && cur.includes("/api/family-media") && cur.includes("stream=")) {
             const u = new URL(cur, window.location.origin);
             const remote = u.searchParams.get("stream");
             if (remote) {
-              v.dataset.retryAttempt = "1";
+              v.dataset.retryAttempt = "2";
+              // Prefer direct remote (especially Archive) over proxy
               v.src = remote;
               v.load();
               void v.play().catch(() => undefined);
               return;
             }
-          }
-          if (attempt < 2 && /archive\.org/i.test(cur)) {
-            v.dataset.retryAttempt = "2";
-            const proxied = `/api/family-media?stream=${encodeURIComponent(cur)}`;
-            v.src = proxied;
-            v.load();
-            void v.play().catch(() => undefined);
-            return;
           }
         } catch {
           /* ignore */
