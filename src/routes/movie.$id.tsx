@@ -224,7 +224,21 @@ function MovieWatchLayout({
   useEffect(() => {
     let cancelled = false;
     const raw = (playUrl || "").trim();
-    // Start with best-effort URL; for Archive resolve to ia* storage node (large files)
+    // Archive: use the exact URL Chrome would use (direct). Never proxy.
+    if (raw && isArchiveUrl(raw)) {
+      setResolvedStream(raw);
+      (async () => {
+        try {
+          const prepared = await preparePlayableUrl(raw);
+          if (!cancelled && prepared) setResolvedStream(prepared);
+        } catch {
+          /* keep raw */
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
     setResolvedStream(toPlayableStreamUrl(raw) || raw);
     if (!raw) return;
     (async () => {

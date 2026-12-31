@@ -35,11 +35,16 @@ export const Route = createFileRoute("/api/resolve-media")({
             if (u.hostname.includes("archive.org")) {
               headers.Referer = "https://archive.org/";
             }
+            // Archive often flaky on HEAD — prefer Range GET
+            const isArchive = u.hostname.includes("archive.org");
             const res = await fetch(current, {
-              method: "HEAD",
-              headers,
+              method: isArchive ? "GET" : "HEAD",
+              headers: isArchive ? { ...headers, Range: "bytes=0-0" } : headers,
               redirect: "manual",
             });
+            if (isArchive && res.body) {
+              await res.body.cancel().catch(() => undefined);
+            }
             if (res.status >= 300 && res.status < 400) {
               const loc = res.headers.get("location");
               if (!loc) break;

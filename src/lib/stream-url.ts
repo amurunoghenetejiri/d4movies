@@ -1,11 +1,19 @@
 /**
- * Build a URL the <video> element can play reliably inside D4MOVIES.
+ * Stream URL helpers for D4MOVIES.
  *
- * Archive.org: use same-origin /api/family-media?stream= so the browser sends
- * Range requests to our origin; the proxy forwards Range to ia* nodes.
- * (Direct cross-origin + referrerPolicy=no-referrer often fails in the in-app player
- * even when the same URL works in a plain Chrome tab.)
+ * CRITICAL: Internet Archive large MP4s must play DIRECTLY in the <video>
+ * element (same as pasting the link in Chrome). Proxying ~400MB+ through
+ * Vercel serverless times out and shows "Could not load this stream".
  */
+export function isArchiveUrl(url: string): boolean {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return h === "archive.org" || h.endsWith(".archive.org");
+  } catch {
+    return /archive\.org/i.test(url);
+  }
+}
+
 export function toPlayableStreamUrl(raw: string | null | undefined): string {
   if (!raw) return "";
   const url = raw.trim();
@@ -15,17 +23,16 @@ export function toPlayableStreamUrl(raw: string | null | undefined): string {
   try {
     const u = new URL(url, typeof window !== "undefined" ? window.location.origin : "https://local.invalid");
     if (u.protocol !== "http:" && u.protocol !== "https:") return url;
-
     const host = u.hostname.toLowerCase();
 
-    if (host.includes("r2.dev") || host.includes("cloudflarestorage.com")) {
-      return url;
-    }
+    // R2 public
+    if (host.includes("r2.dev") || host.includes("cloudflarestorage.com")) return url;
 
-    // Archive + other remote progressive files → same-origin range proxy
+    // Archive: ALWAYS direct (Chrome-tab behavior)
+    if (host === "archive.org" || host.endsWith(".archive.org")) return url;
+
+    // Other remote media → optional same-origin proxy
     if (
-      host === "archive.org" ||
-      host.endsWith(".archive.org") ||
       /\.(mp4|m4v|webm|mov|mkv|m3u8)(\?|$)/i.test(u.pathname) ||
       u.pathname.includes("/download/")
     ) {
@@ -48,24 +55,19 @@ export async function resolveFinalMediaUrl(sourceUrl: string): Promise<string> {
   }
 }
 
-/**
- * For Archive: resolve to ia* then still play via proxy (Range-safe).
- * Also expose the direct URL as fallback for the player error handler.
- */
+/** Archive → resolve to ia* node, still return DIRECT url (no proxy). */
 export async function preparePlayableUrl(raw: string | null | undefined): Promise<string> {
   if (!raw) return "";
   const url = raw.trim();
   if (!url) return "";
   if (url.startsWith("/api/") || url.startsWith("blob:") || url.startsWith("data:")) return url;
-  try {
-    const u = new URL(url, typeof window !== "undefined" ? window.location.origin : "https://local.invalid");
-    if (u.hostname.toLowerCase().includes("archive.org")) {
+  if (isArchiveUrl(url)) {
+    try {
       const final = await resolveFinalMediaUrl(url);
-      // Proxy the FINAL storage URL (fewer redirects per Range request)
-      return `/api/family-media?stream=${encodeURIComponent(final || url)}`;
+      return final || url;
+    } catch {
+      return url;
     }
-  } catch {
-    /* */
   }
   return toPlayableStreamUrl(url) || url;
 }

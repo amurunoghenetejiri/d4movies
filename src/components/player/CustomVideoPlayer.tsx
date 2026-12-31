@@ -260,7 +260,7 @@ export function CustomVideoPlayer({
         const cur = v.getAttribute("src") || v.src || "";
         const attempt = Number(v.dataset.retryAttempt || "0");
         try {
-          // 1) Proxy failed → try direct remote URL (works in plain Chrome)
+          // Unwrap proxy → direct
           if (attempt < 1 && cur.includes("/api/family-media") && cur.includes("stream=")) {
             const u = new URL(cur, window.location.origin);
             const remote = u.searchParams.get("stream");
@@ -272,15 +272,24 @@ export function CustomVideoPlayer({
               return;
             }
           }
-          // 2) Direct archive.org/download → resolve ia* then proxy again
+          // archive.org/download → resolve ia* DIRECT (no proxy)
           if (attempt < 2 && /archive\.org/i.test(cur)) {
             v.dataset.retryAttempt = "2";
             void (async () => {
               try {
-                const res = await fetch(`/api/resolve-media?url=${encodeURIComponent(cur)}`);
-                const data = (await res.json()) as { url?: string };
-                const final = data.url || cur;
-                v.src = `/api/family-media?stream=${encodeURIComponent(final)}`;
+                let next = cur;
+                try {
+                  const res = await fetch(`/api/resolve-media?url=${encodeURIComponent(cur)}`);
+                  const data = (await res.json()) as { url?: string };
+                  if (data.url) next = data.url;
+                } catch { /* keep cur */ }
+                // Strip any accidental proxy wrapping
+                if (next.includes("stream=")) {
+                  try {
+                    next = new URL(next, window.location.origin).searchParams.get("stream") || next;
+                  } catch { /* */ }
+                }
+                v.src = next;
                 v.load();
                 await v.play().catch(() => undefined);
               } catch {
@@ -288,18 +297,6 @@ export function CustomVideoPlayer({
               }
             })();
             return;
-          }
-          // 3) Last resort: open direct final URL
-          if (attempt < 3 && cur.includes("stream=")) {
-            const u = new URL(cur, window.location.origin);
-            const remote = u.searchParams.get("stream");
-            if (remote) {
-              v.dataset.retryAttempt = "3";
-              v.src = remote;
-              v.load();
-              void v.play().catch(() => undefined);
-              return;
-            }
           }
         } catch {
           /* ignore */
@@ -610,10 +607,11 @@ export function CustomVideoPlayer({
           poster={poster}
           playsInline
           preload="metadata"
-          // no-referrer breaks some Archive/CDN responses inside the app player
-          referrerPolicy={src && /archive\.org|family-media/i.test(src) ? "origin" : "no-referrer"}
           controlsList="nodownload"
           className={`h-full w-full bg-black ${objectFit}`}
+          {...(src && /archive\.org/i.test(src)
+            ? {}
+            : { referrerPolicy: (src || "").startsWith("/api/") ? "origin" : "no-referrer" })}
         >
           {subtitleUrl && (
             <track kind="subtitles" src={subtitleUrl} srcLang="en" label="English" default />
@@ -641,8 +639,25 @@ export function CustomVideoPlayer({
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-black/70 px-4 text-center text-sm text-white/80">
-          {error}
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/70 px-4 text-center text-sm text-white/80">
+          <p>{error}</p>
+          {!!src && /archive\.org/i.test(src) && (
+            <button
+              type="button"
+              className="rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground"
+              onClick={() => {
+                let u = src || "";
+                try {
+                  if (u.includes("stream=")) {
+                    u = new URL(u, window.location.origin).searchParams.get("stream") || u;
+                  }
+                } catch { /* */ }
+                window.open(u, "_blank", "noopener,noreferrer");
+              }}
+            >
+              Open Archive link in browser
+            </button>
+          )}
         </div>
       )}
       {skipFlash && (
