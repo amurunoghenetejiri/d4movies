@@ -320,24 +320,24 @@ function MovieWatchLayout({
   void dlTick; // re-render when guest downloads change
 
   const download = () => {
-    const hasAny = sources.length > 0 || !!m.movieUrl;
+    const hasAny = nativeSources.length > 0 || !!m.movieUrl;
     if (!hasAny) {
       void runFamilyAnalyse("download");
       return;
     }
     // Pre-select current quality / episode
     const initial: Record<string, boolean> = {};
-    for (const s of sources) {
+    for (const s of nativeSources) {
       const key = s.id || s.url;
       if (s.url === playUrl) initial[key] = true;
     }
-    if (!sources.length && m.movieUrl) initial["main"] = true;
+    if (!nativeSources.length && m.movieUrl) initial["main"] = true;
     setDlSelected(Object.keys(initial).length ? initial : {});
     setShowDlSheet(true);
   };
 
   const confirmDownloads = () => {
-    const picked = sources.filter((s) => dlSelected[s.id || s.url]);
+    const picked = nativeSources.filter((s) => dlSelected[s.id || s.url]);
     const list =
       picked.length > 0
         ? picked
@@ -465,7 +465,7 @@ function MovieWatchLayout({
         title={m.title}
         episodeLabel={
           (() => {
-            const ep = sources.find((s) => s.url === playUrl);
+            const ep = nativeSources.find((s) => s.url === playUrl);
             if (!ep) return undefined;
             const code =
               ep.season != null && ep.episode != null
@@ -484,7 +484,7 @@ function MovieWatchLayout({
         subtitleUrl={(m as any).subtitleUrl || null}
         hasPrevEpisode={
           (() => {
-            const list = season === "all" ? sources : sources.filter((s) => s.season === season);
+            const list = season === "all" ? nativeSources : nativeSources.filter((s) => s.season === season);
             const idx = list.findIndex((s) => s.url === playUrl);
             return idx > 0;
           })()
@@ -583,7 +583,7 @@ function MovieWatchLayout({
             onClick={download}
           >
             <Download className="size-3.5" />
-            {familyBusy && !(sources.length > 0 || m.movieUrl)
+            {familyBusy && !(nativeSources.length > 0 || m.movieUrl)
               ? (familyStatus || "Loading…")
               : existingDl?.status === "ready"
                 ? "Downloaded"
@@ -608,7 +608,7 @@ function MovieWatchLayout({
           />
         )}
 
-        {isSeries && sources.length > 0 && (
+        {isSeries && nativeSources.length > 0 && (
           <div className="mt-4">
             <div className="text-xs font-semibold mb-2">Episodes</div>
             <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
@@ -685,7 +685,7 @@ function MovieWatchLayout({
               <button type="button" className="text-sm text-muted-foreground" onClick={() => setShowDlSheet(false)}>Close</button>
             </div>
             <p className="text-xs text-muted-foreground mb-3">Select quality / episodes to download. Size shown when known.</p>
-            {sources.length > 0 ? (
+            {nativeSources.length > 0 ? (
               <>
                 <div className="flex gap-2 mb-2">
                   <button
@@ -693,7 +693,7 @@ function MovieWatchLayout({
                     className="text-xs rounded-full px-3 py-1 bg-primary/20 text-primary"
                     onClick={() => {
                       const all: Record<string, boolean> = {};
-                      sources.forEach((s) => { all[s.id || s.url] = true; });
+                      nativeSources.forEach((s) => { all[s.id || s.url] = true; });
                       setDlSelected(all);
                     }}
                   >
@@ -708,7 +708,7 @@ function MovieWatchLayout({
                   </button>
                 </div>
                 <ul className="space-y-1.5">
-                  {sources.map((s) => {
+                  {nativeSources.map((s) => {
                     const key = s.id || s.url;
                     const label =
                       s.season != null && s.episode != null
