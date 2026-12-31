@@ -28,9 +28,9 @@ async function searchPrelinger(title: string): Promise<FreeSource[]> {
   const q = `collection:prelinger AND title:("${title.replace(/["\\]/g, " ")}")`;
   const search = new URL("https://archive.org/advancedsearch.php");
   search.searchParams.set("q", q);
-  search.searchParams.set("fl[]", "identifier");
-  search.searchParams.set("fl[]", "title");
-  search.searchParams.set("fl[]", "year");
+  search.searchParams.append("fl[]", "identifier");
+  search.searchParams.append("fl[]", "title");
+  search.searchParams.append("fl[]", "year");
   search.searchParams.set("rows", "8");
   search.searchParams.set("output", "json");
   const response = await fetch(search, { headers: { "User-Agent": "D4MOVIES/1.0 (legal public-domain source search)" }, signal: AbortSignal.timeout(12000) });
