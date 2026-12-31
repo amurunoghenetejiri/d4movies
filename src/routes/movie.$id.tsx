@@ -15,7 +15,7 @@ import { BackButton } from "@/components/movies/BackButton";
 import { CastGrid, type CastPerson } from "@/components/movies/CastLightbox";
 import { useMovieSources, QUALITY_OPTIONS, type SourceQuality } from "@/lib/movie-sources";
 import { movieDownloadUrl, downloadFileName } from "@/lib/download-manager";
-import { toPlayableStreamUrl, resolveFinalMediaUrl } from "@/lib/stream-url";
+import { toPlayableStreamUrl, preparePlayableUrl, isArchiveUrl } from "@/lib/stream-url";
 import { findGuestDownload, subscribeGuestDownloads, enqueueGuestDownload } from "@/lib/guest-downloads";
 import { analyseFamilySourcesForTitle } from "@/lib/admin-sources";
 import { FamilyResourcesDetector } from "@/components/family/FamilyResourcesDetector";
