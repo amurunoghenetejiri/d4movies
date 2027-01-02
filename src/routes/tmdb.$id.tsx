@@ -1,15 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Play, Star, X } from "lucide-react";
+import { ArrowLeft, PlayCircle, Star, X } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import { tmdbBackdrop, tmdbPoster, tmdbYouTubeKey, useTmdbDetail, TMDB_ENABLED } from "@/lib/tmdb";
 import { PLACEHOLDER_PORTRAIT } from "@/lib/placeholders";
-import { toast } from "sonner";
-import { analyseFamilySourcesForTitle } from "@/lib/admin-sources";
-import { toPlayableStreamUrl } from "@/lib/stream-url";
-import { enqueueGuestDownload } from "@/lib/guest-downloads";
-import { FamilyResourcesDetector } from "@/components/family/FamilyResourcesDetector";
 
 export const Route = createFileRoute("/tmdb/$id")({
   validateSearch: (s: Record<string, unknown>) => ({
@@ -30,13 +25,7 @@ function TmdbDetailPage() {
   const mediaType = search.type === "tv" ? "tv" : "movie";
   const q = useTmdbDetail(id, mediaType);
   const [ytId, setYtId] = useState<string | null>(null);
-  const [loadingPlay, setLoadingPlay] = useState(false);
   const [showPlayer, setShowPlayer] = useState(false);
-  const [familyStatus, setFamilyStatus] = useState("");
-  const [familyVideo, setFamilyVideo] = useState<string | null>(null);
-  const [detectorOpen, setDetectorOpen] = useState(false);
-  const [detectorProgress, setDetectorProgress] = useState(8);
-  const [detectorSourceUrl, setDetectorSourceUrl] = useState("");
 
   if (!TMDB_ENABLED) {
     return (
@@ -59,106 +48,34 @@ function TmdbDetailPage() {
   if (q.isLoading)
     return (
       <AppShell>
-        <div className="pt-40 text-center text-muted-foreground">Loading…</div>
+        <div className="pt-40 text-center text-muted-foreground text-sm">Loading…</div>
       </AppShell>
     );
-  if (q.error || !q.data)
+  if (q.isError || !q.data)
     return (
       <AppShell>
-        <div className="pt-40 text-center text-muted-foreground">Not found.</div>
+        <div className="pt-40 text-center text-muted-foreground text-sm">
+          Title not found.{" "}
+          <Link to="/" className="text-primary">
+            Home
+          </Link>
+        </div>
       </AppShell>
     );
 
-  const d = q.data;
-  const displayTitle = (d as any).title || (d as any).name || "Untitled";
-  const trailerKey = tmdbYouTubeKey(d);
-  const cast = d.credits?.cast?.slice(0, 12) ?? [];
-  const director = d.credits?.crew?.find((c) => c.job === "Director")?.name;
-  const year = ((d as any).release_date || (d as any).first_air_date || "").slice(0, 4);
-  const runtime = (d as any).runtime
-    ? `${Math.floor((d as any).runtime / 60)}h ${(d as any).runtime % 60}m`
-    : (d as any).episode_run_time?.[0]
-      ? `~${(d as any).episode_run_time[0]}m/ep`
-      : null;
-  const genres = (d.genres || []).map((g: any) => g.name).slice(0, 3);
-  const isNollywood =
-    (d as any).origin_country?.includes?.("NG") ||
-    genres.some((g: string) => /drama/i.test(g)) ||
-    /nigeria|nollywood/i.test((d as any).overview || "");
-
-  const runFamilyAnalyse = async (mode: "play" | "download") => {
-    setLoadingPlay(true);
-    setDetectorOpen(true);
-    setDetectorProgress(8);
-    setFamilyStatus("Searching family sources…");
-    setDetectorSourceUrl("");
-    try {
-      const hit = await analyseFamilySourcesForTitle(displayTitle, (e) => {
-        if (e.type === "analysing") {
-          setFamilyStatus(`Analysing from ${e.source.baseUrl}`);
-          setDetectorSourceUrl(e.source.baseUrl);
-          setDetectorProgress(15 + Math.round((e.index / Math.max(1, e.total)) * 70));
-        }
-        if (e.type === "hit") {
-          setFamilyStatus(`Loading from ${e.source.name}…`);
-          setDetectorSourceUrl(e.source.baseUrl);
-          setDetectorProgress(95);
-        }
-      });
-      if (!hit?.mediaUrl) {
-        toast.error("No video found on your family sources for this title");
-        setDetectorOpen(false);
-        setFamilyStatus("");
-        return;
-      }
-      if (mode === "download") {
-        enqueueGuestDownload({
-          title: hit.title || displayTitle,
-          sourceUrl: hit.mediaUrl,
-          quality: "HD",
-          poster: tmdbPoster((d as any).poster_path, "w500") || undefined,
-        });
-        toast.success(`Loading from ${hit.sourceName} — download started`);
-        setDetectorOpen(false);
-        window.location.assign("/downloads?tab=downloading");
-        return;
-      }
-      const src = toPlayableStreamUrl(hit.mediaUrl) || hit.mediaUrl;
-      setFamilyVideo(src);
-      setYtId(null);
-      setShowPlayer(true);
-      setDetectorOpen(false);
-      toast.success(`Loading from ${hit.sourceName}`);
-      setFamilyStatus("");
-    } catch (e: any) {
-      toast.error(e?.message || "Could not load from family sources");
-      setDetectorOpen(false);
-      setFamilyStatus("");
-    } finally {
-      setLoadingPlay(false);
-    }
-  };
-
-  const playFromFamily = async () => {
-    await runFamilyAnalyse("play");
-  };
-
-  const downloadFromFamily = async () => {
-    await runFamilyAnalyse("download");
-  };
+  const d = q.data as any;
+  const displayTitle = d.title || d.name || "Untitled";
+  const year = (d.release_date || d.first_air_date || "").slice(0, 4);
+  const runtime = d.runtime ? `${d.runtime} min` : d.episode_run_time?.[0] ? `${d.episode_run_time[0]} min` : null;
+  const genres = (d.genres || []).map((g: any) => g.name).filter(Boolean);
+  const director =
+    (d.credits?.crew || []).find((c: any) => c.job === "Director")?.name ||
+    null;
+  const cast = (d.credits?.cast || []).slice(0, 12);
+  const trailerKey = tmdbYouTubeKey(d) || null;
 
   return (
     <AppShell>
-      <FamilyResourcesDetector
-        open={detectorOpen}
-        title={displayTitle}
-        statusLine={familyStatus}
-        progress={detectorProgress}
-        sourceUrl={detectorSourceUrl}
-        onClose={() => {
-          if (!loadingPlay) setDetectorOpen(false);
-        }}
-      />
       <div className="relative">
         <div className="absolute inset-0 h-[70vh] overflow-hidden">
           <img
@@ -188,10 +105,10 @@ function TmdbDetailPage() {
                 {displayTitle}
               </h1>
               <div className="mt-3 flex flex-wrap gap-2">
-                {(d as any).vote_average > 0 && (
+                {d.vote_average > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs">
                     <Star className="size-3 fill-amber-400 text-amber-400" />
-                    {Number((d as any).vote_average).toFixed(1)}
+                    {Number(d.vote_average).toFixed(1)}
                   </span>
                 )}
                 {year && (
@@ -206,60 +123,37 @@ function TmdbDetailPage() {
                   </span>
                 ))}
               </div>
-              <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
-                {(d as any).overview}
-              </p>
+              <p className="mt-4 text-sm text-muted-foreground leading-relaxed">{d.overview}</p>
               {director && (
                 <p className="mt-3 text-sm text-muted-foreground">
                   Director: <span className="text-foreground">{director}</span>
                 </p>
               )}
-              {(d as any).origin_country?.[0] && (
+              {d.origin_country?.[0] && (
                 <p className="text-sm text-muted-foreground">
                   Country:{" "}
-                  <span className="text-foreground">{(d as any).origin_country.join(", ")}</span>
+                  <span className="text-foreground">{d.origin_country.join(", ")}</span>
                 </p>
               )}
 
               <div className="mt-5 flex flex-wrap gap-2">
-                <Button
-                  size="lg"
-                  className="rounded-full glow-emerald"
-                  disabled={loadingPlay}
-                  onClick={() => void playFromFamily()}
-                >
-                  <Play className="size-4 fill-current mr-1" />
-                  {loadingPlay ? familyStatus || "Loading…" : "Play"}
-                </Button>
-                {trailerKey && (
+                {trailerKey ? (
                   <Button
                     size="lg"
-                    variant="secondary"
-                    className="rounded-full"
+                    className="rounded-full glow-emerald"
                     onClick={() => {
-                      setFamilyVideo(null);
                       setYtId(trailerKey);
                       setShowPlayer(true);
                     }}
                   >
-                    Trailer
+                    <PlayCircle className="size-4 mr-1" /> Trailer
                   </Button>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No trailer available for this title yet.</p>
                 )}
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="rounded-full"
-                  disabled={loadingPlay}
-                  onClick={() => void downloadFromFamily()}
-                >
-                  {loadingPlay ? "…" : "Download"}
-                </Button>
               </div>
-              {(familyStatus || loadingPlay) && (
-                <p className="mt-2 text-xs text-primary font-medium">{familyStatus || "Working…"}</p>
-              )}
               <p className="mt-3 text-xs text-muted-foreground">
-                Play & Download search <b>your Admin family sources</b> by this title. Trailer is YouTube only.
+                This title is not on D4MOVIES yet. You can watch the official trailer here.
               </p>
             </div>
           </div>
@@ -268,7 +162,7 @@ function TmdbDetailPage() {
             <section className="mt-10">
               <h2 className="text-lg font-bold mb-3">Cast</h2>
               <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
-                {cast.map((c, i) => (
+                {cast.map((c: any, i: number) => (
                   <div key={i} className="w-28 shrink-0 text-center">
                     <img
                       src={
@@ -289,34 +183,7 @@ function TmdbDetailPage() {
         </div>
       </div>
 
-      {showPlayer && familyVideo && (
-        <div className="fixed inset-0 z-50 bg-black/90 flex flex-col">
-          <div className="flex items-center justify-between p-3">
-            <p className="text-sm font-medium truncate px-2">{displayTitle}</p>
-            <button
-              type="button"
-              className="rounded-full p-2 glass"
-              onClick={() => {
-                setShowPlayer(false);
-                setFamilyVideo(null);
-              }}
-            >
-              <X className="size-5" />
-            </button>
-          </div>
-          <div className="flex-1 flex items-center justify-center p-2">
-            <video
-              src={familyVideo}
-              controls
-              autoPlay
-              playsInline
-              referrerPolicy="no-referrer"
-              className="w-full max-h-[80vh] bg-black rounded-xl"
-            />
-          </div>
-        </div>
-      )}
-      {showPlayer && ytId && !familyVideo && (
+      {showPlayer && ytId && (
         <div className="fixed inset-0 z-[80] bg-black/95 flex flex-col">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10">
             <span className="text-sm font-medium truncate px-2">{displayTitle}</span>

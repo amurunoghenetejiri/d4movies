@@ -330,6 +330,49 @@ function MovieWatchLayout({
   });
   void dlTick; // re-render when guest downloads change
 
+  // Probe file size for the confirm sheet (best-effort Content-Length)
+  useEffect(() => {
+    if (!showDlSheet) return;
+    const label = document.getElementById("d4-dl-size-label");
+    if (!label) return;
+    const src =
+      nativeSources.find((s) => dlSelected[s.id || s.url])?.url ||
+      nativeSources[0]?.url ||
+      m.movieUrl ||
+      "";
+    if (!src) {
+      label.textContent = "Size: unknown";
+      return;
+    }
+    let cancelled = false;
+    label.textContent = "Size: checking…";
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    (async () => {
+      try {
+        const streamUrl = src.includes("r2.dev")
+          ? `/api/movie-download?url=${encodeURIComponent(src)}&filename=probe.mp4`
+          : src;
+        const res = await fetch(streamUrl, { method: "HEAD", signal: ctrl.signal, mode: "cors" });
+        const len = Number(res.headers.get("content-length") || 0);
+        if (cancelled) return;
+        if (len > 0) {
+          const mb = len / (1024 * 1024);
+          label.textContent = mb >= 1024 ? `Size: ${(mb / 1024).toFixed(2)} GB` : `Size: ${mb.toFixed(0)} MB`;
+        } else {
+          label.textContent = "Size: unknown";
+        }
+      } catch {
+        if (!cancelled) label.textContent = "Size: unknown";
+      }
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [showDlSheet, dlSelected, nativeSources, m.movieUrl]);
+
   const download = () => {
     const hasAny = nativeSources.length > 0 || !!m.movieUrl;
     if (!hasAny) {
@@ -374,7 +417,7 @@ function MovieWatchLayout({
     }
     setShowDlSheet(false);
     toast.success(list.length > 1 ? `Queued ${list.length} downloads` : "Download started");
-    window.location.assign("/downloads?tab=downloading");
+    // Stay on movie page — progress shows on the Download button; use View download to open the list
   };
 
 
@@ -425,7 +468,6 @@ function MovieWatchLayout({
         });
         toast.success(`Loading from ${hit.sourceName} — download started`);
         setDetectorOpen(false);
-        window.location.assign("/downloads?tab=downloading");
         return;
       }
       const playSrc = toPlayableStreamUrl(hit.mediaUrl) || hit.mediaUrl;
@@ -587,23 +629,67 @@ function MovieWatchLayout({
               {familyBusy ? "Loading…" : "Play from family sources"}
             </Button>
           )}
-          <Button
-            size="sm"
-            className={`rounded-full h-8 text-xs ${existingDl?.status === "ready" ? "bg-white/10 text-primary border border-primary/40" : "glow-emerald"}`}
-            disabled={familyBusy}
-            onClick={download}
-          >
-            <Download className="size-3.5" />
-            {familyBusy && !(nativeSources.length > 0 || m.movieUrl)
-              ? (familyStatus || "Loading…")
-              : existingDl?.status === "ready"
-                ? "Downloaded"
-                : existingDl?.status === "downloading" || existingDl?.status === "queued"
-                  ? "Downloading…"
-                  : existingDl?.status === "paused" || existingDl?.status === "error"
-                    ? "Resume download"
-                    : "Download"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              className={`rounded-full h-8 text-xs min-w-[7.5rem] ${
+                existingDl?.status === "ready"
+                  ? "bg-white/10 text-primary border border-primary/40"
+                  : existingDl?.status === "downloading" || existingDl?.status === "queued"
+                    ? "bg-black/40 border border-primary/40 text-primary"
+                    : "glow-emerald"
+              }`}
+              disabled={familyBusy && !(nativeSources.length > 0 || m.movieUrl)}
+              onClick={download}
+            >
+              {(existingDl?.status === "downloading" || existingDl?.status === "queued") ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="relative size-5 shrink-0 grid place-items-center"
+                    aria-hidden
+                  >
+                    <svg className="size-5 -rotate-90" viewBox="0 0 36 36">
+                      <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="3" />
+                      <circle
+                        cx="18"
+                        cy="18"
+                        r="15"
+                        fill="none"
+                        stroke="#00e676"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeDasharray={`${Math.max(2, Math.min(100, existingDl?.progress ?? 0)) * 0.942}, 100`}
+                      />
+                    </svg>
+                    <span className="absolute text-[8px] font-bold tabular-nums">{Math.round(existingDl?.progress ?? 0)}</span>
+                  </span>
+                  <span>{Math.round(existingDl?.progress ?? 0)}%</span>
+                </span>
+              ) : (
+                <>
+                  <Download className="size-3.5" />
+                  {familyBusy && !(nativeSources.length > 0 || m.movieUrl)
+                    ? (familyStatus || "Loading…")
+                    : existingDl?.status === "ready"
+                      ? "Downloaded"
+                      : existingDl?.status === "paused" || existingDl?.status === "error"
+                        ? "Resume"
+                        : "Download"}
+                </>
+              )}
+            </Button>
+            {(existingDl?.status === "downloading" ||
+              existingDl?.status === "queued" ||
+              existingDl?.status === "ready" ||
+              existingDl?.status === "paused") && (
+              <Link
+                to="/downloads"
+                className="text-[11px] font-medium text-primary underline-offset-2 hover:underline whitespace-nowrap"
+              >
+                View download
+              </Link>
+            )}
+          </div>
         </div>
 
         {!isSeries && !playUrl && !iframeSource && !nativeSources.length && (
@@ -691,13 +777,23 @@ function MovieWatchLayout({
             className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-[#121212] border border-white/10 p-4 max-h-[80vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold text-base">Download</h3>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-semibold text-base">Confirm download</h3>
               <button type="button" className="text-sm text-muted-foreground" onClick={() => setShowDlSheet(false)}>Close</button>
             </div>
-            <p className="text-xs text-muted-foreground mb-3">Select quality / episodes to download. Size shown when known.</p>
-            {nativeSources.length > 0 ? (
+            <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <div className="text-sm font-semibold text-white leading-snug">{m.title}</div>
+              <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+                <span className="rounded-md bg-primary/15 px-2 py-0.5 font-semibold text-primary">
+                  {nativeSources.find((s) => dlSelected[s.id || s.url])?.quality || m.quality || "HD"}
+                </span>
+                {m.year ? <span>{m.year}</span> : null}
+                <span id="d4-dl-size-label">Size: checking…</span>
+              </div>
+            </div>
+            {nativeSources.length > 1 ? (
               <>
+                <p className="text-xs text-muted-foreground mb-2">Choose qualities / episodes to download together.</p>
                 <div className="flex gap-2 mb-2">
                   <button
                     type="button"
@@ -743,15 +839,13 @@ function MovieWatchLayout({
                 </ul>
               </>
             ) : (
-              <label className="flex items-center gap-3 rounded-xl border border-white/10 px-3 py-2.5">
-                <input
-                  type="checkbox"
-                  checked={!!dlSelected["main"]}
-                  onChange={(e) => setDlSelected({ main: e.target.checked })}
-                  className="size-4 accent-primary"
-                />
-                <span className="text-sm font-medium">{(m.quality || "HD").toString()}</span>
-              </label>
+              <div className="rounded-xl border border-white/10 px-3 py-2.5 text-sm">
+                <div className="font-medium">
+                  {(nativeSources[0]?.quality || m.quality || "HD").toString()}
+                  {nativeSources[0]?.label ? ` · ${nativeSources[0].label}` : ""}
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">Single file download for this title.</p>
+              </div>
             )}
             {m.subtitleUrl && (
               <p className="mt-3 text-[11px] text-muted-foreground">Subtitles available on stream · file download includes video source only</p>
@@ -759,9 +853,43 @@ function MovieWatchLayout({
             <button
               type="button"
               className="mt-4 w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground"
-              onClick={confirmDownloads}
+              onClick={() => {
+                // Ensure single-file case is selected
+                if (nativeSources.length <= 1) {
+                  if (nativeSources[0]) {
+                    const key = nativeSources[0].id || nativeSources[0].url;
+                    setDlSelected({ [key]: true });
+                    // confirm after state update — call with explicit selection
+                    enqueueGuestDownload({
+                      title: m.title,
+                      poster: m.poster,
+                      year: m.year,
+                      quality: nativeSources[0].quality || m.quality || "HD",
+                      sourceUrl: nativeSources[0].url,
+                      movieId: m.id,
+                    });
+                    setShowDlSheet(false);
+                    toast.success("Download started");
+                    return;
+                  }
+                  if (m.movieUrl) {
+                    enqueueGuestDownload({
+                      title: m.title,
+                      poster: m.poster,
+                      year: m.year,
+                      quality: m.quality || "HD",
+                      sourceUrl: m.movieUrl,
+                      movieId: m.id,
+                    });
+                    setShowDlSheet(false);
+                    toast.success("Download started");
+                    return;
+                  }
+                }
+                confirmDownloads();
+              }}
             >
-              Download selected
+              Download
             </button>
           </div>
         </div>
